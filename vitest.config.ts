@@ -1,4 +1,4 @@
-import { configDefaults, defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config';
 
 /**
  * Day-to-day test configuration (`pnpm test`).
@@ -17,4 +17,4 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, 'test/contract-live-*.test.ts'],
     environment: 'node',
   },
-})
+});

@@ -59,7 +59,10 @@ export function imageSize(buffer: Buffer): { width: number; height: number } | n
           return { width: 1 + buffer.readUIntLE(24, 3), height: 1 + buffer.readUIntLE(27, 3) };
         }
         if (chunk === 'VP8 ') {
-          return { width: buffer.readUInt16LE(26) & 0x3fff, height: buffer.readUInt16LE(28) & 0x3fff };
+          return {
+            width: buffer.readUInt16LE(26) & 0x3fff,
+            height: buffer.readUInt16LE(28) & 0x3fff,
+          };
         }
         if (chunk === 'VP8L') {
           const bits = buffer.readUInt32LE(21);
@@ -78,7 +81,10 @@ export function imageSize(buffer: Buffer): { width: number; height: number } | n
           const marker = buffer[offset + 1] ?? 0;
           const isSof = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
           if (isSof) {
-            return { height: buffer.readUInt16BE(offset + 5), width: buffer.readUInt16BE(offset + 7) };
+            return {
+              height: buffer.readUInt16BE(offset + 5),
+              width: buffer.readUInt16BE(offset + 7),
+            };
           }
           offset += 2 + (buffer.readUInt16BE(offset + 2) ?? 0);
         }
@@ -135,7 +141,10 @@ export interface ResolveOutputOptions {
  * 相对路径一律按输出根解析，且不许爬出该根。
  * 返回 { file, dir }：file 为空表示用自动命名。
  */
-export function resolveOutput({ output, outputRoot }: ResolveOutputOptions): { file: string; dir: string } {
+export function resolveOutput({ output, outputRoot }: ResolveOutputOptions): {
+  file: string;
+  dir: string;
+} {
   const raw = String(output ?? '').trim();
   if (!raw) return { file: '', dir: outputRoot };
 

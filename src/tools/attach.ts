@@ -1,140 +1,103 @@
-// attach.ts — 图片发布为 ImageBlock。
+// attach.ts — 把已落盘的图片存进宿主附件系统。
 //
 // 职责：
-// - 把已落盘的图片存进宿主附件系统
-// - 返回 ImageBlock 供模型可见
+// - 读文件字节 → ctx.attachments.saveImage() → ImageAttachmentRef
 // - 逐张 best-effort，一张失败不影响其他
 //
-// 依赖：ctx.attachments（可选，未挂载时降级为纯路径）
+// 为什么这里只返回 ref、不返回 ImageBlock：
+// defineTool 的 execute 只能返回纯 JSON 值，ImageBlock 是 ContentBlock，
+// 只能在 output.render 里产出。所以 execute 阶段把 ref 塞进返回值，
+// render 阶段再用 imageBlock() 转成宿主能渲染的块。
 
-import type { Context } from '@deepseek-ai/cordis';
-import type { ImageBlock, ContentBlock } from '@deepseek-ai/dsh-llm';
+import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
+import type { ImageBlock } from '@deepseek-ai/dsh-llm';
 
-export interface AttachOptions {
-  maxImageBlocks?: number; // 最多发几张 ImageBlock，默认 4
-}
+/** 文件扩展名 → MIME。上游实际返回 WebP 而非 PNG，后缀跟着真实格式。 */
+const MIME_MAP: Record<string, 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+};
 
-export interface AttachResult {
-  blocks: ContentBlock[];
-  attachments: Array<{ path: string; attachmentId?: string }>;
-}
+/** 一次调用最多发几张 ImageBlock。超过的只给路径，不占模型上下文。 */
+export const MAX_IMAGE_BLOCKS = 4;
 
-/**
- * 把文件路径列表发布为 ImageBlock。
- *
- * @param ctx - Cordis 上下文
- * @param files - 已落盘的文件列表（含 path、bytes、width、height）
- * @param options - 选项
- * @returns ImageBlock 数组 + 附件元信息
- */
-export async function publishImages(
-  ctx: Context,
-  files: Array<{
-    path: string;
-    bytes?: number;
-    width?: number;
-    height?: number;
-    animated?: boolean;
-    frames?: number;
-  }>,
-  options: AttachOptions = {},
-): Promise<AttachResult> {
-  const maxBlocks = options.maxImageBlocks ?? 4;
-  const blocks: ContentBlock[] = [];
-  const attachments: AttachResult['attachments'] = [];
-
-  // 检查附件服务是否可用
-  const attachmentsService = ctx.get('attachments') as any;
-  const hasAttachments = attachmentsService && typeof attachmentsService.saveImage === 'function';
-
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i]!;
-    const attachment: { path: string; attachmentId?: string } = { path: file.path };
-
-    // GIF 不发 ImageBlock（模型只看第一帧）
-    if (file.animated) {
-      attachments.push(attachment);
-      continue;
-    }
-
-    // 超过上限只给路径
-    if (i >= maxBlocks) {
-      attachments.push(attachment);
-      continue;
-    }
-
-    if (hasAttachments) {
-      try {
-        // 读文件字节
-        const { readFile } = await import('node:fs/promises');
-        const buffer = await readFile(file.path);
-
-        // 判断 MIME
-        const ext = file.path.split('.').pop()?.toLowerCase();
-        const mimeMap: Record<string, string> = {
-          png: 'image/png',
-          jpg: 'image/jpeg',
-          jpeg: 'image/jpeg',
-          webp: 'image/webp',
-          gif: 'image/gif',
-        };
-        const mediaType = mimeMap[ext ?? ''] ?? 'image/png';
-
-        // 存附件
-        const ref = await attachmentsService.saveImage({
-          data: buffer,
-          mediaType,
-          name: file.path.split('/').pop(),
-        });
-
-        attachment.attachmentId = ref.attachmentId;
-
-        // 构造 ImageBlock
-        const block: ImageBlock = {
-          type: 'image',
-          attachment: ref,
-        };
-        blocks.push(block);
-      } catch (error) {
-        // 存失败降级为纯路径
-        console.warn(`[imagegen] 存附件失败 ${file.path}:`, (error as Error).message);
-      }
-    }
-
-    attachments.push(attachment);
-  }
-
-  return { blocks, attachments };
+/** 从路径里取文件名，兼容正反斜杠。 */
+export function baseName(path: string): string {
+  return path.split(/[/\\]/).pop() ?? path;
 }
 
 /**
- * 把 AttachResult 渲染成 ContentBlock 数组。
+ * 把一张落盘图片存进附件系统。
  *
- * @param result - publishImages 的返回值
- * @param caption - 可选的标题文字
- * @returns ContentBlock 数组（ImageBlock + 文本摘要）
+ * @param attachments - 宿主附件服务（ctx.attachments）。
+ * @param path - 图片绝对路径。
+ * @returns 附件引用；失败时返回 undefined（调用方降级为纯路径）。
  */
-export function renderAttachments(
-  result: AttachResult,
-  caption?: string,
-): ContentBlock[] {
-  const blocks: ContentBlock[] = [];
+export async function saveImageRef(
+  attachments: AttachmentStore,
+  path: string,
+): Promise<ImageAttachmentRef | undefined> {
+  try {
+    const { readFile } = await import('node:fs/promises');
+    const buffer = await readFile(path);
 
-  if (caption) {
-    blocks.push({ type: 'text', text: caption });
-  }
+    const ext = baseName(path).split('.').pop()?.toLowerCase() ?? '';
+    const mediaType = MIME_MAP[ext] ?? 'image/png';
 
-  // 添加 ImageBlock
-  blocks.push(...result.blocks);
-
-  // 添加路径摘要（给纯文本模型和需要原始文件的用户）
-  if (result.attachments.length > 0) {
-    const lines = result.attachments.map((a) => {
-      const id = a.attachmentId ? ` [${a.attachmentId.slice(0, 8)}]` : '';
-      return `- ${a.path}${id}`;
+    return await attachments.saveImage({
+      data: new Uint8Array(buffer),
+      mediaType,
+      name: baseName(path),
     });
-    blocks.push({ type: 'text', text: lines.join('\n') });
+  } catch {
+    // 存失败降级为纯路径，不拖垮整批。
+    return undefined;
   }
+}
 
-  return blocks;
+/**
+ * 附件引用的 JSON 形态。
+ *
+ * 为什么不用 ImageAttachmentRef 直接当返回值：
+ * defineTool 的 output.schema 是 `{type:'json'}`，要求返回值可 JSON 化；
+ * 而 ImageAttachmentRef 的 attachmentId 是 branded 类型，类型上不满足 JsonValue。
+ * 运行时品牌标记只是 string，所以这里显式摊平成普通对象。
+ */
+export type SerializedImageRef = {
+  attachmentId: string;
+  mediaType: string;
+  bytes: number;
+  width: number;
+  height: number;
+  name?: string;
+};
+
+/** 把附件引用摊平成可 JSON 化的形状。 */
+export function serializeRef(ref: ImageAttachmentRef): SerializedImageRef {
+  return {
+    attachmentId: ref.attachmentId as string,
+    mediaType: ref.mediaType,
+    bytes: ref.bytes,
+    width: ref.width,
+    height: ref.height,
+    ...(ref.name !== undefined ? { name: ref.name } : {}),
+  };
+}
+
+/**
+ * 把附件引用转成宿主能渲染的 ImageBlock。
+ *
+ * 宿主 `dsh-client-ui-attachment` 注册了 `tool.call.images` slot，
+ * 从工具结果的 content 里读 `{type:'image', attachment}` 块并显示缩略图。
+ *
+ * @param ref - 附件引用；缺席时返回 undefined。
+ */
+export function imageBlock(ref: SerializedImageRef | undefined): ImageBlock | undefined {
+  // 摊平后的对象在运行时与 ImageAttachmentRef 结构一致，品牌标记只是类型层的事。
+  return ref === undefined
+    ? undefined
+    : { type: 'image', attachment: ref as unknown as ImageAttachmentRef };
 }

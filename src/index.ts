@@ -10,7 +10,12 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-attachment';
-import { credentialRef, isCredentialRefName, type CredentialRef } from '@deepseek-ai/dsh-credentials';
+import type {} from '@deepseek-ai/dsh-jobs';
+import {
+  credentialRef,
+  isCredentialRefName,
+  type CredentialRef,
+} from '@deepseek-ai/dsh-credentials';
 import z from '@deepseek-ai/schemastery';
 import { dshPath } from '@deepseek-ai/dsh-home-paths';
 
@@ -104,6 +109,17 @@ export function apply(ctx: Context, config: Config): void {
   // 接入凭据服务。可选依赖：缺席时工具照常注册，调用时返回「未配置」。
   ctx.inject(['credentials'], (credCtx) => {
     credentialFace = credCtx.credentials as unknown as CredentialsFace;
+  });
+
+  // 接入后台作业与附件服务。都是可选依赖：
+  // 缺 jobs 时 background: true 明确报错而不是假装成功；
+  // 缺 attachments 时只返回路径，不发 ImageBlock。
+  ctx.inject(['jobs'], (jobCtx) => {
+    deps.jobs = jobCtx.jobs;
+  });
+
+  ctx.inject(['attachments'], (attachCtx) => {
+    deps.attachments = attachCtx.attachments;
   });
 
   ctx.effect(() => {

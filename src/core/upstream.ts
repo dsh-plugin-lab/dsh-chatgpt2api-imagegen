@@ -36,10 +36,25 @@ function parseFrame(frame: string): { event: string; value: unknown } | null {
   }
 }
 
+/** 判断任意值是不是非 null 的普通对象（非数组），用于安全取值前收窄。 */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** 从已收窄的对象里提取 b64_json / url 字符串字段，兼容 exactOptionalPropertyTypes。 */
+const pickImage = (obj: Record<string, unknown>): { b64_json?: string; url?: string } => {
+  const result: { b64_json?: string; url?: string } = {};
+  if (typeof obj.b64_json === 'string') result.b64_json = obj.b64_json;
+  if (typeof obj.url === 'string') result.url = obj.url;
+  return result;
+};
+
 /** 解析 SSE 流，收集所有带 b64_json 或 url 的帧。 */
-async function readImageSse(
-  response: Response,
-): Promise<{ object: string; created?: number; data: Array<{ b64_json?: string; url?: string }>; usage?: unknown }> {
+async function readImageSse(response: Response): Promise<{
+  object: string;
+  created?: number;
+  data: Array<{ b64_json?: string; url?: string }>;
+  usage?: unknown;
+}> {
   const items: Array<{ b64_json?: string; url?: string }> = [];
   let usage: unknown = null;
   let created: number | null = null;
@@ -52,11 +67,14 @@ async function readImageSse(
     const { event, value } = parsed;
 
     const errorMessage = (() => {
-      if (event === 'error' || (value as any)?.type === 'error' || (value as any)?.error) {
-        return String((value as any)?.error?.message ?? (value as any)?.message ?? '');
+      if (!isRecord(value)) return '';
+      if (event === 'error' || value.type === 'error' || value.error) {
+        const err = isRecord(value.error) ? value.error : undefined;
+        return String(err?.message ?? value.message ?? '');
       }
-      if (typeof (value as any)?.type === 'string' && (value as any).type.endsWith('.failed')) {
-        return String((value as any)?.error?.message ?? (value as any)?.message ?? '');
+      if (typeof value.type === 'string' && value.type.endsWith('.failed')) {
+        const err = isRecord(value.error) ? value.error : undefined;
+        return String(err?.message ?? value.message ?? '');
       }
       return '';
     })();
@@ -66,20 +84,25 @@ async function readImageSse(
       return;
     }
 
-    if ((value as any)?.created) created = (value as any).created;
-    if ((value as any)?.usage) usage = (value as any).usage;
+    if (!isRecord(value)) return;
+    if (typeof value.created === 'number') created = value.created;
+    if (value.usage) usage = value.usage;
 
     // 只认信封帧（chatgpt2api ≥ 2.1）：
     //   {object:"image.generation.result", data:[{b64_json}, …]}
     // 旧版逐帧形态（≤ 2.0）已不再支持。
-    if (Array.isArray((value as any)?.data)) {
-      for (const item of (value as any).data) {
-        if (item?.b64_json || item?.url) items.push(item);
+    if (Array.isArray(value.data)) {
+      for (const item of value.data) {
+        if (isRecord(item) && (typeof item.b64_json === 'string' || typeof item.url === 'string')) {
+          items.push(pickImage(item));
+        }
       }
       return;
     }
 
-    if ((value as any)?.b64_json || (value as any)?.url) items.push(value as any);
+    if (typeof value.b64_json === 'string' || typeof value.url === 'string') {
+      items.push(pickImage(value));
+    }
   };
 
   const decoder = new TextDecoder();
@@ -104,7 +127,9 @@ async function readImageSse(
 
   if (items.length === 0) {
     throw new Error(
-      failure ? `上游流里没有图片数据：${failure}` : '上游流里没有图片数据（流被关闭但没有 completed 帧）',
+      failure
+        ? `上游流里没有图片数据：${failure}`
+        : '上游流里没有图片数据（流被关闭但没有 completed 帧）',
     );
   }
 
@@ -159,6 +184,19 @@ export function describeHttpError(status: number, body: string): string {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** 带上游 HTTP 状态码与重试标记的错误。 */
+interface UpstreamHttpError extends Error {
+  status: number;
+  retryable: boolean;
+}
+
+/** 构造一个带 status 与 retryable 的自定义错误。 */
+const makeUpstreamError = (
+  message: string,
+  status: number,
+  retryable: boolean,
+): UpstreamHttpError => Object.assign(new Error(message), { status, retryable });
+
 /**
  * 调一次 chatgpt2api，网关类错误自动重试。
  * 支持外部 AbortSignal，用 AbortSignal.any 合并内部超时。
@@ -182,7 +220,7 @@ export async function callUpstream(
       return await callOnce(payload, path, options, externalSignal);
     } catch (error) {
       lastError = error as Error;
-      if (!(error as any)?.retryable) throw error;
+      if (!isRecord(error) || error.retryable !== true) throw error;
     }
   }
 
@@ -219,9 +257,11 @@ async function callOnce(
 
     if (!response.ok) {
       const body = await response.text().catch(() => '');
-      const error = new Error(describeHttpError(response.status, body));
-      (error as any).status = response.status;
-      (error as any).retryable = RETRYABLE.has(response.status) && !DEADLINE_MARK.test(body);
+      const error = makeUpstreamError(
+        describeHttpError(response.status, body),
+        response.status,
+        RETRYABLE.has(response.status) && !DEADLINE_MARK.test(body),
+      );
       throw error;
     }
 
@@ -238,7 +278,7 @@ async function callOnce(
 
     return await readImageSse(response);
   } catch (error) {
-    if ((error as any)?.name === 'AbortError') {
+    if (error instanceof Error && error.name === 'AbortError') {
       if (externalSignal?.aborted) {
         throw new Error('cancelled', { cause: error });
       }

@@ -6,8 +6,7 @@
 
 import { ANIMATED_DIRECTIVE, SQUARE_SIZES } from './config.js';
 
-const isSquare = (value: string | undefined): boolean =>
-  /^(\d+)x\1$/i.test(String(value ?? ''));
+const isSquare = (value: string | undefined): boolean => /^(\d+)x\1$/i.test(String(value ?? ''));
 
 const level = (value: string | undefined): string =>
   String(value ?? '')
@@ -73,9 +72,7 @@ export function resolveSize({
   return {
     size: '',
     ratio: wanted,
-    note: resolution_
-      ? `${wanted} 由服务端按比例出图，${resolution_} 只对方形生效，已忽略。`
-      : '',
+    note: resolution_ ? `${wanted} 由服务端按比例出图，${resolution_} 只对方形生效，已忽略。` : '',
   };
 }
 

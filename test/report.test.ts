@@ -29,9 +29,7 @@ describe('formatReport', () => {
   });
 
   it('闸门小于池时标注 gate', () => {
-    const text = formatReport(
-      makeBatch({ concurrency: 6, gate: 4 }),
-    );
+    const text = formatReport(makeBatch({ concurrency: 6, gate: 4 }));
     expect(text).toContain('6(gate 4)');
   });
 
@@ -114,7 +112,9 @@ describe('formatReport', () => {
           ok: true,
           route: 'generate',
           dir: '/out',
-          files: [{ path: '/out/a.gif', width: 300, height: 300, bytes: 100, animated: true, frames: 11 }],
+          files: [
+            { path: '/out/a.gif', width: 300, height: 300, bytes: 100, animated: true, frames: 11 },
+          ],
           ms: 100,
         },
       ],

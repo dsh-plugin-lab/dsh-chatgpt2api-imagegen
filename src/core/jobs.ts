@@ -136,10 +136,7 @@ async function callUpstreamLimited(
 }
 
 /** 执行单个任务。任何异常都收敛成 { ok: false }，不拖垮整批。 */
-async function runJob(
-  job: NormalizedJob,
-  options: RunJobsOptions,
-): Promise<JobResult> {
+async function runJob(job: NormalizedJob, options: RunJobsOptions): Promise<JobResult> {
   const startedAt = Date.now();
   const cancelled = (): JobResult => ({
     index: job.index,
@@ -222,7 +219,9 @@ async function runJob(
         bytes: file.bytes,
         ...(file.animated !== undefined ? { animated: file.animated } : {}),
         ...(file.frames !== undefined ? { frames: file.frames } : {}),
-        ...(items[position]?.revised_prompt ? { revisedPrompt: items[position].revised_prompt } : {}),
+        ...(items[position]?.revised_prompt
+          ? { revisedPrompt: items[position].revised_prompt }
+          : {}),
       })),
       note: [
         job.sizeNote,
@@ -237,9 +236,7 @@ async function runJob(
               )
               .join('；')
           : '',
-        echoed > 0
-          ? `${echoed} 张与参考图字节相同（上游回传原图，提示词未生效），请丢弃重试`
-          : '',
+        echoed > 0 ? `${echoed} 张与参考图字节相同（上游回传原图，提示词未生效），请丢弃重试` : '',
       ]
         .filter(Boolean)
         .join(' '),
@@ -306,7 +303,9 @@ export async function runJobs(options: RunJobsOptions): Promise<BatchResult> {
     }
   });
 
-  const runnable = prepared.filter((entry): entry is PreparedJob => entry.ok).map((entry) => entry.job);
+  const runnable = prepared
+    .filter((entry): entry is PreparedJob => entry.ok)
+    .map((entry) => entry.job);
   const limit = Math.max(
     1,
     Math.min(Number(options.concurrency) || DEFAULT_CONCURRENCY, MAX_CONCURRENCY, runnable.length),

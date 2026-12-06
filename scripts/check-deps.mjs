@@ -21,7 +21,10 @@ const CORE_DIR = join(REPO_ROOT, 'src', 'core');
 /** 禁止出现在 core/ 里的模式。 */
 const FORBIDDEN = [
   { pattern: /from\s+['"]@deepseek-ai\//, why: 'core 层不能导入 @deepseek-ai/* 包' },
-  { pattern: /\bprocess\.(env|stderr|stdout|exit)\b/, why: 'core 层不能碰 process；日志与配置是工具层职责' },
+  {
+    pattern: /\bprocess\.(env|stderr|stdout|exit)\b/,
+    why: 'core 层不能碰 process；日志与配置是工具层职责',
+  },
   { pattern: /from\s+['"](node:)?process['"]/, why: 'core 层不能导入 process 模块' },
   { pattern: /from\s+['"]\.\.\/(state|index)\.js['"]/, why: 'core 层不能反向依赖上层' },
 ];
@@ -63,7 +66,10 @@ function main() {
 
   for (const file of files) {
     const lines = readFileSync(file, 'utf-8').split('\n');
-    const rel = file.replace(REPO_ROOT + '\\', '').replace(REPO_ROOT + '/', '').replaceAll('\\', '/');
+    const rel = file
+      .replace(REPO_ROOT + '\\', '')
+      .replace(REPO_ROOT + '/', '')
+      .replaceAll('\\', '/');
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];

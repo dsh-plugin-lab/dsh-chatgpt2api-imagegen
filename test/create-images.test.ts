@@ -15,7 +15,9 @@ const deps = {
 const tool = createImagesTool(deps);
 
 /** 直接构造一份结果，绕过真实上游。 */
-function renderOutput(files: Array<{ path: string; width?: number; height?: number; bytes?: number }>) {
+function renderOutput(
+  files: Array<{ path: string; width?: number; height?: number; bytes?: number }>,
+) {
   const value: CreateImagesOutput = {
     verdict: '1/1 ok  100ms  concurrency=1',
     results: [{ index: 0, ok: true, route: 'generate', files, ms: 100 }],
@@ -36,13 +38,19 @@ describe('create_images execute 参数校验', () => {
   });
 
   it('n 超过 4 被拦在上游调用之前', async () => {
-    const out = (await tool.execute({ jobs: [{ prompt: 'x', n: 8 }] }, {} as never)) as CreateImagesOutput;
+    const out = (await tool.execute(
+      { jobs: [{ prompt: 'x', n: 8 }] },
+      {} as never,
+    )) as CreateImagesOutput;
     expect(out.verdict).toContain('n 必须在 1-4 之间');
     expect(out.results).toEqual([]);
   });
 
   it('n 小于 1 被拒', async () => {
-    const out = (await tool.execute({ jobs: [{ prompt: 'x', n: 0 }] }, {} as never)) as CreateImagesOutput;
+    const out = (await tool.execute(
+      { jobs: [{ prompt: 'x', n: 0 }] },
+      {} as never,
+    )) as CreateImagesOutput;
     expect(out.verdict).toContain('n 必须在 1-4 之间');
   });
 

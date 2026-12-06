@@ -1,7 +1,7 @@
-import js from '@eslint/js'
-import globals from 'globals'
-import tseslint from 'typescript-eslint'
-import eslintConfigPrettier from 'eslint-config-prettier'
+import js from '@eslint/js';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+import eslintConfigPrettier from 'eslint-config-prettier';
 
 /**
  * Division of labour with the compiler: the `strict` switches own types and dead code, ESLint owns
@@ -40,4 +40,4 @@ export default [
     },
   },
   eslintConfigPrettier,
-]
+];

@@ -1,10 +1,10 @@
-import { transform } from 'lightningcss'
-import type { Plugin, UserConfig } from 'tsdown'
-import { existsSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { basename, dirname, resolve as resolvePath } from 'node:path'
+import { transform } from 'lightningcss';
+import type { Plugin, UserConfig } from 'tsdown';
+import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { basename, dirname, resolve as resolvePath } from 'node:path';
 
-const PLUGIN_ID = '{{name}}'
+const PLUGIN_ID = '{{name}}';
 
 /**
  * The browser half's entry, and whether this repository has one.
@@ -14,15 +14,15 @@ const PLUGIN_ID = '{{name}}'
  * nothing else in the file suggests the browser half is optional. Measured 2026-11-14:
  * `scaffold --host-only --verify` could not pass its own checks because of this.
  */
-const CLIENT_ENTRY = new URL('./src/client/index.tsx', import.meta.url)
-const HAS_CLIENT = existsSync(CLIENT_ENTRY)
+const CLIENT_ENTRY = new URL('./src/client/index.tsx', import.meta.url);
+const HAS_CLIENT = existsSync(CLIENT_ENTRY);
 
 /** Read the version once so `src/version.ts` can pick it up at build time. */
 const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
-  .version as string
+  .version as string;
 
 /** Build-time define; `src/version.ts` reads `__DSH_PLUGIN_VERSION__`. */
-const VERSION_DEFINE = { __DSH_PLUGIN_VERSION__: JSON.stringify(PACKAGE_VERSION) }
+const VERSION_DEFINE = { __DSH_PLUGIN_VERSION__: JSON.stringify(PACKAGE_VERSION) };
 
 /**
  * Modules the host provides, kept out of the browser bundle.
@@ -41,14 +41,14 @@ const CLIENT_EXTERNALS = [
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-client-locale/client',
-] as const
+] as const;
 
 /**
  * Virtual-id suffix. tsdown's own CSS guard matches ids ending in `.css`, so the virtual id must not
  * end that way — the whole point is to keep module CSS away from a pipeline that would need `@tsdown/css`.
  */
-const CSS_VIRTUAL_PREFIX = '\0plugin-css:'
-const CSS_VIRTUAL_SUFFIX = '.js'
+const CSS_VIRTUAL_PREFIX = '\0plugin-css:';
+const CSS_VIRTUAL_SUFFIX = '.js';
 
 /**
  * Emit a CSS Modules module: it injects the stylesheet when the factory runs and exports the class map.
@@ -62,7 +62,7 @@ function styleInjectionModule(
   css: string,
   classMap: Readonly<Record<string, string>>,
 ): string {
-  const tagId = `${id}/${basename(fileId)}`
+  const tagId = `${id}/${basename(fileId)}`;
   return [
     `const css = ${JSON.stringify(css)};`,
     `const tagId = ${JSON.stringify(tagId)};`,
@@ -74,7 +74,7 @@ function styleInjectionModule(
     '  document.head.appendChild(tag);',
     '}',
     `export default ${JSON.stringify(classMap)};`,
-  ].join('\n')
+  ].join('\n');
 }
 
 /**
@@ -86,34 +86,34 @@ function cssModulesPlugin(id: string): Plugin {
   return {
     name: 'plugin-css-modules',
     resolveId(source, importer) {
-      if (!source.endsWith('.module.css')) return null
+      if (!source.endsWith('.module.css')) return null;
       const abs =
         importer !== undefined && source.startsWith('.')
           ? resolvePath(dirname(importer), source)
-          : source
-      return CSS_VIRTUAL_PREFIX + abs + CSS_VIRTUAL_SUFFIX
+          : source;
+      return CSS_VIRTUAL_PREFIX + abs + CSS_VIRTUAL_SUFFIX;
     },
     async load(virtualId) {
-      if (!virtualId.startsWith(CSS_VIRTUAL_PREFIX)) return null
-      const fileId = virtualId.slice(CSS_VIRTUAL_PREFIX.length, -CSS_VIRTUAL_SUFFIX.length)
+      if (!virtualId.startsWith(CSS_VIRTUAL_PREFIX)) return null;
+      const fileId = virtualId.slice(CSS_VIRTUAL_PREFIX.length, -CSS_VIRTUAL_SUFFIX.length);
       // The virtual id would otherwise hide the stylesheet from the watch graph.
-      this.addWatchFile(fileId)
+      this.addWatchFile(fileId);
       const { code, exports: cssExports } = transform({
         filename: fileId,
         code: await readFile(fileId),
         cssModules: { pattern: '[hash]_[local]' },
         minify: true,
-      })
+      });
       // Sort the keys: `cssExports` comes back in a non-deterministic order and the emitted JSON
       // preserves insertion order — without this, identical source produces a different artifact on
       // every build, and "did the artifact change?" becomes unanswerable.
-      const classMap: Record<string, string> = {}
+      const classMap: Record<string, string> = {};
       for (const local of Object.keys(cssExports ?? {}).sort()) {
-        classMap[local] = (cssExports as Record<string, { name: string }>)[local]!.name
+        classMap[local] = (cssExports as Record<string, { name: string }>)[local]!.name;
       }
-      return styleInjectionModule(id, fileId, code.toString(), classMap)
+      return styleInjectionModule(id, fileId, code.toString(), classMap);
     },
-  } as Plugin
+  } as Plugin;
 }
 
 /**
@@ -135,7 +135,7 @@ const HOST_CONFIG: UserConfig = {
   deps: {
     neverBundle: ['@deepseek-ai/cordis', '@deepseek-ai/schemastery'],
   },
-}
+};
 
 const CLIENT_CONFIG: UserConfig = {
   entry: { client: 'src/client/index.tsx' },
@@ -154,6 +154,6 @@ const CLIENT_CONFIG: UserConfig = {
     footer: 'return module.exports; } });',
     intro: 'var module = { exports: {} }; var exports = module.exports;',
   },
-}
+};
 
-export default HAS_CLIENT ? [HOST_CONFIG, CLIENT_CONFIG] : [HOST_CONFIG]
+export default HAS_CLIENT ? [HOST_CONFIG, CLIENT_CONFIG] : [HOST_CONFIG];

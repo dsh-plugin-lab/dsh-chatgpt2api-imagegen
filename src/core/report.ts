@@ -11,7 +11,11 @@
 const KB = 1024;
 
 const fmtBytes = (bytes: number): string =>
-  !bytes ? '-' : bytes >= KB * KB ? `${(bytes / KB / KB).toFixed(2)}MB` : `${Math.round(bytes / KB)}KB`;
+  !bytes
+    ? '-'
+    : bytes >= KB * KB
+      ? `${(bytes / KB / KB).toFixed(2)}MB`
+      : `${Math.round(bytes / KB)}KB`;
 
 const fmtSeconds = (ms: number): string => `${(ms / 1000).toFixed(1)}s`;
 
@@ -19,8 +23,12 @@ const fmtDims = (file: { width?: number; height?: number }): string =>
   file.width && file.height ? `${file.width}x${file.height}` : '-';
 
 // GIF 额外带帧数，调用方一眼能确认这是动图而不是静态图。
-const fmtDimsAny = (file: { width?: number; height?: number; animated?: boolean; frames?: number }): string =>
-  file.animated ? `${fmtDims(file)} ${file.frames}f` : fmtDims(file);
+const fmtDimsAny = (file: {
+  width?: number;
+  height?: number;
+  animated?: boolean;
+  frames?: number;
+}): string => (file.animated ? `${fmtDims(file)} ${file.frames}f` : fmtDims(file));
 
 const basename = (path: string): string => path.split(/[\\/]/).pop() ?? 'image';
 
@@ -163,7 +171,8 @@ export function formatReport(batch: BatchResult, { root }: FormatReportOptions =
       '',
       'paths:',
       ...files.map(
-        (file) => `  ${String(file.path).replaceAll('\\', '/')}  (${fmtDims(file)}, ${fmtBytes(file.bytes ?? 0)})`,
+        (file) =>
+          `  ${String(file.path).replaceAll('\\', '/')}  (${fmtDims(file)}, ${fmtBytes(file.bytes ?? 0)})`,
       ),
     );
   }
