@@ -163,7 +163,7 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
             output: {
               type: 'string',
               description:
-                '写到哪：带图片扩展名才是给它命名，不带就是文件夹。例 "兔子"（目录）/ "兔子/三视图.png"（文件）',
+                '写到哪：带图片扩展名才是给它命名，不带就是文件夹。支持绝对路径（如 "D:/out/兔子.png"）和相对路径（按输出根解析）。例 "兔子"（目录）/ "D:/out/兔子.png"（绝对路径文件）',
             },
             n: {
               type: 'integer',
@@ -234,7 +234,7 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
 
               // 附件存储失败时显示原因，否则用户不知道为什么没图。
               if (file.notice) {
-                lines.push(`  ⚠ ${file.notice}`);
+                lines.push(`  notice: ${file.notice}`);
               }
             }
           } else {
