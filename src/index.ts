@@ -95,16 +95,11 @@ export function apply(ctx: Context, config: Config): void {
     return process.env[reference]?.trim() ?? '';
   };
 
-  const deps: ToolDeps = {
-    resolveApiKey,
-    baseUrl: config.baseUrl ?? 'http://127.0.0.1:3000/v1',
-    outputRoot: config.outputRoot ?? dshPath('data', 'imagegen', 'output'),
-    maxConcurrency: config.maxGlobalConcurrency ?? 4,
-    timeoutMs: config.timeoutMs ?? 600_000,
-    maxRetries: config.maxRetries ?? 2,
-    retryBaseMs: config.retryBaseMs ?? 5_000,
-    maxReferenceBytes: config.maxReferenceBytes ?? 30 * 1024 * 1024,
-  };
+  /**
+   * 可选的宿主服务。ctx.inject 的回调在服务就绪时才跑，
+   * 那时 ctx.effect 可能已经建好了 deps，所以用 holder 中转而不是直接改 deps。
+   */
+  const services: Pick<ToolDeps, 'jobs' | 'attachments'> = {};
 
   // 接入凭据服务。可选依赖：缺席时工具照常注册，调用时返回「未配置」。
   ctx.inject(['credentials'], (credCtx) => {
@@ -115,17 +110,41 @@ export function apply(ctx: Context, config: Config): void {
   // 缺 jobs 时 background: true 明确报错而不是假装成功；
   // 缺 attachments 时只返回路径，不发 ImageBlock。
   ctx.inject(['jobs'], (jobCtx) => {
-    deps.jobs = jobCtx.jobs;
+    services.jobs = jobCtx.jobs;
   });
 
   ctx.inject(['attachments'], (attachCtx) => {
-    deps.attachments = attachCtx.attachments;
+    services.attachments = attachCtx.attachments;
   });
 
   ctx.effect(() => {
     const state: State = createState({
       maxConcurrency: config.maxGlobalConcurrency ?? 4,
     });
+
+    // gate 必须来自 state：它保证「N 个 agent 各调一次」与
+    // 「1 个 agent 调一次带 N 组任务」对上游的压力一致。
+    //
+    // jobs / attachments 直接展开：ctx.inject 的回调在 ctx.effect 之前跑，
+    // 这里拿到的就是最终值。
+    const deps: ToolDeps = {
+      ...services,
+      resolveApiKey,
+      gate: state.gate,
+      registerAbort(key, controller) {
+        state.abortControllers.set(key, controller);
+        return () => {
+          state.abortControllers.delete(key);
+        };
+      },
+      baseUrl: config.baseUrl ?? 'http://127.0.0.1:3000/v1',
+      outputRoot: config.outputRoot ?? dshPath('data', 'imagegen', 'output'),
+      maxConcurrency: config.maxGlobalConcurrency ?? 4,
+      timeoutMs: config.timeoutMs ?? 600_000,
+      maxRetries: config.maxRetries ?? 2,
+      retryBaseMs: config.retryBaseMs ?? 5_000,
+      maxReferenceBytes: config.maxReferenceBytes ?? 30 * 1024 * 1024,
+    };
 
     const disposers = [
       ctx.tools.register(createImagesTool(deps)),

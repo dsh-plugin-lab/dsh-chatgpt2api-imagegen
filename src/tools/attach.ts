@@ -3,58 +3,63 @@
 // 职责：
 // - 读文件字节 → ctx.attachments.saveImage() → ImageAttachmentRef
 // - 逐张 best-effort，一张失败不影响其他
+// - 失败时**保留原因**：用户看不到图时必须知道为什么
 //
 // 为什么这里只返回 ref、不返回 ImageBlock：
 // defineTool 的 execute 只能返回纯 JSON 值，ImageBlock 是 ContentBlock，
 // 只能在 output.render 里产出。所以 execute 阶段把 ref 塞进返回值，
 // render 阶段再用 imageBlock() 转成宿主能渲染的块。
 
-import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
+import { basename, extname } from 'node:path';
+import type {
+  AttachmentStore,
+  ImageAttachmentRef,
+  ImageMediaType,
+} from '@deepseek-ai/dsh-attachment';
 import type { ImageBlock } from '@deepseek-ai/dsh-llm';
 
-/** 文件扩展名 → MIME。上游实际返回 WebP 而非 PNG，后缀跟着真实格式。 */
-const MIME_MAP: Record<string, 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  webp: 'image/webp',
-  gif: 'image/gif',
-};
+import { ATTACHABLE_MIME, IMAGE_MIME_BY_EXT } from '../core/config.js';
 
 /** 一次调用最多发几张 ImageBlock。超过的只给路径，不占模型上下文。 */
 export const MAX_IMAGE_BLOCKS = 4;
 
 /** 从路径里取文件名，兼容正反斜杠。 */
-export function baseName(path: string): string {
-  return path.split(/[/\\]/).pop() ?? path;
-}
+export { basename as baseName };
+
+/** 存附件的两种结局。失败时带上原因，才能告诉用户为什么没图。 */
+export type SaveOutcome = { ok: true; ref: ImageAttachmentRef } | { ok: false; reason: string };
 
 /**
  * 把一张落盘图片存进附件系统。
  *
  * @param attachments - 宿主附件服务（ctx.attachments）。
  * @param path - 图片绝对路径。
- * @returns 附件引用；失败时返回 undefined（调用方降级为纯路径）。
+ * @returns 成功带 ref，失败带原因；两者都不抛。
  */
 export async function saveImageRef(
   attachments: AttachmentStore,
   path: string,
-): Promise<ImageAttachmentRef | undefined> {
+): Promise<SaveOutcome> {
+  // 不接受的格式不必读盘：读了也存不进去。
+  const mime = IMAGE_MIME_BY_EXT[extname(path).toLowerCase()];
+  if (!mime) return { ok: false, reason: `不认识的扩展名 ${extname(path) || '（无）'}` };
+  if (!ATTACHABLE_MIME.has(mime)) return { ok: false, reason: `附件服务不接受 ${mime}` };
+
   try {
     const { readFile } = await import('node:fs/promises');
     const buffer = await readFile(path);
 
-    const ext = baseName(path).split('.').pop()?.toLowerCase() ?? '';
-    const mediaType = MIME_MAP[ext] ?? 'image/png';
-
-    return await attachments.saveImage({
+    const ref = await attachments.saveImage({
       data: new Uint8Array(buffer),
-      mediaType,
-      name: baseName(path),
+      mediaType: mime as ImageMediaType,
+      name: basename(path),
     });
-  } catch {
-    // 存失败降级为纯路径，不拖垮整批。
-    return undefined;
+
+    return { ok: true, ref };
+  } catch (error) {
+    // 最常见的原因是超出宿主 maxImageBytes / maxImagePixels。
+    // 原样带上宿主的话，比笼统的「存失败」有用得多。
+    return { ok: false, reason: (error as Error)?.message ?? String(error) };
   }
 }
 

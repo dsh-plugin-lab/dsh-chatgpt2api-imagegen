@@ -10,6 +10,10 @@ const deps = {
   maxRetries: 0,
   retryBaseMs: 100,
   maxReferenceBytes: 30 * 1024 * 1024,
+  gate: {
+    acquire: async () => {},
+    release: () => {},
+  },
 };
 
 const tool = createImagesTool(deps);

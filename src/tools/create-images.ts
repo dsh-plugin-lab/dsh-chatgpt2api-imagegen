@@ -52,6 +52,8 @@ export type SavedImage = {
   animated?: boolean;
   /** 附件引用（已摊平），render 阶段转成 ImageBlock。 */
   ref?: SerializedImageRef;
+  /** 没发出 ImageBlock 的原因，给用户看。有 ref 时不该有它。 */
+  notice?: string;
 };
 
 export type CreateImagesOutput = {
@@ -83,29 +85,39 @@ async function attachFiles(
     animated?: boolean;
   }>,
 ): Promise<SavedImage[]> {
-  const out: SavedImage[] = [];
+  const attachments = deps.attachments;
 
-  for (const [index, file] of files.entries()) {
-    const base: SavedImage = {
-      path: file.path,
-      ...(file.width !== undefined ? { width: file.width } : {}),
-      ...(file.height !== undefined ? { height: file.height } : {}),
-      ...(file.bytes !== undefined ? { bytes: file.bytes } : {}),
-      ...(file.frames !== undefined ? { frames: file.frames } : {}),
-      ...(file.animated !== undefined ? { animated: file.animated } : {}),
-    };
+  // 读取要并发：一串 for await 会在 32 张图时多花几十秒。
+  // 读盘与 saveImage 都是 IO，并发安全。
+  return Promise.all(
+    files.map(async (file, index): Promise<SavedImage> => {
+      const base: SavedImage = {
+        path: file.path,
+        ...(file.width !== undefined ? { width: file.width } : {}),
+        ...(file.height !== undefined ? { height: file.height } : {}),
+        ...(file.bytes !== undefined ? { bytes: file.bytes } : {}),
+        ...(file.frames !== undefined ? { frames: file.frames } : {}),
+        ...(file.animated !== undefined ? { animated: file.animated } : {}),
+      };
 
-    // GIF 不发 ImageBlock（模型只看第一帧），也不值得占附件存储。
-    // 超过上限的只给路径，不占模型上下文。
-    if (deps.attachments && !file.animated && index < MAX_IMAGE_BLOCKS) {
-      const ref = await saveImageRef(deps.attachments, file.path);
-      if (ref) base.ref = serializeRef(ref);
-    }
+      // GIF 不发 ImageBlock（模型只看第一帧），也不值得占附件存储。
+      // 超过上限的只给路径，不占模型上下文。
+      if (!attachments) {
+        // 附件服务未挂载，告诉用户为什么没图。
+        base.notice = '附件服务未挂载，图片只保存到磁盘，无法在工具卡片中预览';
+      } else if (!file.animated && index < MAX_IMAGE_BLOCKS) {
+        const outcome = await saveImageRef(attachments, file.path);
+        if (outcome.ok) {
+          base.ref = serializeRef(outcome.ref);
+        } else {
+          // 把失败原因带给用户，否则他们不知道为什么没图。
+          base.notice = `附件存储失败：${outcome.reason}`;
+        }
+      }
 
-    out.push(base);
-  }
-
-  return out;
+      return base;
+    }),
+  );
 }
 
 /** 校验失败时的统一空结果。 */
@@ -219,6 +231,11 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
               // 有附件引用才发 ImageBlock，宿主 tool.call.images slot 会渲染缩略图。
               const block = imageBlock(file.ref);
               if (block) blocks.push(block);
+
+              // 附件存储失败时显示原因，否则用户不知道为什么没图。
+              if (file.notice) {
+                lines.push(`  ⚠ ${file.notice}`);
+              }
             }
           } else {
             lines.push(`#${result.index + 1} FAIL ${result.error}`);
@@ -281,10 +298,8 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
           retryBaseMs: deps.retryBaseMs,
         },
         concurrency,
-        gate: {
-          acquire: async () => {},
-          release: () => {},
-        },
+        // 真正的进程级闸门：多 agent 并发调用时共享在途配额。
+        gate: deps.gate,
         gateLimit: deps.maxConcurrency,
       };
 
@@ -320,11 +335,20 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
       }
 
       // —— 同步模式：直接跑完再返回 ——
+      // 登记一个取消句柄，让 HMR 重载能立刻结束在途请求，而不是等 10 分钟超时。
+      const controller = new AbortController();
+      const unregister = deps.registerAbort?.(`call-${exec.callId}`, controller);
+      const signal = exec.signal
+        ? AbortSignal.any([exec.signal, controller.signal])
+        : controller.signal;
+
       const startedAt = Date.now();
-      const batch: BatchResult = await runJobs({
-        ...runOptions,
-        ...(exec.signal ? { signal: exec.signal } : {}),
-      });
+      let batch: BatchResult;
+      try {
+        batch = await runJobs({ ...runOptions, signal });
+      } finally {
+        unregister?.();
+      }
       const elapsedMs = Date.now() - startedAt;
 
       const results: CreateImagesOutput['results'] = [];

@@ -44,7 +44,12 @@ export const IMAGE_SIZES = [
   '2160x3840',
 ];
 
-/** 扩展名到 MIME 的映射。 */
+/**
+ * 扩展名到 MIME 的映射。键带前导点（`.png`），与 `node:path.extname()` 的输出一致。
+ *
+ * 这是仓库里唯一的扩展名→MIME 表。工具层不要再自己写一份：
+ * 两份表迟早会分叉，而分叉的后果是附件被存成错误的 mediaType。
+ */
 export const IMAGE_MIME_BY_EXT: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -53,6 +58,9 @@ export const IMAGE_MIME_BY_EXT: Record<string, string> = {
   '.gif': 'image/gif',
   '.bmp': 'image/bmp',
 };
+
+/** 宿主附件服务接受的图片 MIME 子集。bmp 不在其中，存附件前要挡掉。 */
+export const ATTACHABLE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
 /**
  * animated=true 时追加到提示词末尾的硬约束。

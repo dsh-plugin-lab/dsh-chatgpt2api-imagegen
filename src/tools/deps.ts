@@ -4,6 +4,7 @@
 
 import type { JobRegistry } from '@deepseek-ai/dsh-jobs';
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment';
+import type { Gate } from '../core/config.js';
 
 export interface ToolDeps {
   /**
@@ -21,6 +22,22 @@ export interface ToolDeps {
   maxRetries: number;
   retryBaseMs: number;
   maxReferenceBytes: number;
+
+  /**
+   * 进程级并发闸门，由 index.ts 从 state.gate 注入。
+   *
+   * 必须有：缺了它 maxGlobalConcurrency 就完全失效，多个 agent 同时调用时
+   * 上游会收到 N×concurrency 路请求。
+   */
+  gate: Gate;
+
+  /**
+   * 登记一个在途请求的取消句柄，返回注销函数。
+   *
+   * 用途只有一个：HMR 热重载时让旧实例派出的请求立刻结束，
+   * 而不是跑到 10 分钟超时。缺失时功能照常，只是重载会多等一会。
+   */
+  registerAbort?: (key: string, controller: AbortController) => () => void;
 
   /**
    * 后台作业服务，由 index.ts 从 ctx.jobs 注入。

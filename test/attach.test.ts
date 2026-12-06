@@ -78,7 +78,10 @@ describe('saveImageRef', () => {
 
     const result = await saveImageRef(attachments, filePath);
 
-    expect(result).toBe(expectedRef);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.ref).toBe(expectedRef);
+    }
     expect(captured.data).toBeInstanceOf(Uint8Array);
     expect(captured.data!.length).toBe(4);
     expect(captured.mediaType).toBe('image/png');
@@ -141,7 +144,7 @@ describe('saveImageRef', () => {
     expect(captured.mediaType).toBe('image/gif');
   });
 
-  it('失败路径：saveImage 抛错时返回 undefined', async () => {
+  it('失败路径：saveImage 抛错时返回 ok: false 带原因', async () => {
     const filePath = join(tempDir, 'fail.png');
     await writeFile(filePath, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 
@@ -150,21 +153,28 @@ describe('saveImageRef', () => {
     });
 
     const result = await saveImageRef(attachments, filePath);
-    expect(result).toBeUndefined();
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe('模拟存储失败');
+    }
   });
 
-  it('未知扩展名回落成 image/png', async () => {
+  it('未知扩展名返回 ok: false 带原因，不读盘', async () => {
     const filePath = join(tempDir, 'img.unknown');
     await writeFile(filePath, Buffer.from([0x00, 0x01, 0x02]));
 
-    let receivedMediaType: string | undefined;
-    const attachments = fakeAttachments(async (input) => {
-      receivedMediaType = input.mediaType;
+    let called = false;
+    const attachments = fakeAttachments(async () => {
+      called = true;
       return makeRef();
     });
 
-    await saveImageRef(attachments, filePath);
-    expect(receivedMediaType).toBe('image/png');
+    const result = await saveImageRef(attachments, filePath);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toContain('不认识的扩展名');
+    }
+    expect(called).toBe(false);
   });
 });
 
