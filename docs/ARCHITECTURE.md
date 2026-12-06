@@ -15,7 +15,7 @@
 | 顶层默认值参数留不留 | 我倾向留，参数设计说删 | **删** | 消除合并语义；DSH schema 不支持 `dependentRequired`，两套值会让校验无处安放 |
 | `./icon` 导出 | dsh-doc 说要，6 个真实插件都没做 | **不导出**，用 `package.json` 的 `icon` 字段 | 宿主源码：`manifest icon` **or** `exported ./icon`，二选一。6 个插件一致用前者 |
 | `environment` 名 | 我填了 `npm-publish`，组织仓要求 `release` | **`release`** | 5 个插件都用它 |
-| 排版知识放哪 | 我倾向 `info`，文字设计也认同 | **`info`** | 按需查阅；26 条约 780 字，进 system prompt 是每次请求的浪费 |
+| 排版知识放哪 | 我倾向 `imagegen_info`，文字设计也认同 | **`imagegen_info`** | 按需查阅；26 条约 780 字，进 system prompt 是每次请求的浪费 |
 | `animated` 留不留 | 上游代码无动画逻辑 | **留** | 实测能出 11 帧 GIF（267 秒 / 302x505 / 793KB），提示词硬约束有效 |
 
 ---
@@ -31,18 +31,18 @@ src/
 │
 ├── core/                 零 @deepseek-ai/* 依赖｜零 process.stderr｜可被 MCP 形态复用
 │   ├── upstream.ts       SSE 解析 + 重试 + 探测。接受外部 AbortSignal
-│   ├── job.ts            归一化 → 路由 → worker 池。闸门由外部注入，自己不留状态
+│   ├── jobs.ts           归一化 → 路由 → worker 池。闸门由外部注入，自己不留状态
 │   ├── storage.ts        路径解析 / 独占落盘(wx) / 魔数识别 / 参考图编码
 │   ├── size.ts           尺寸比例归一化（纯函数）
 │   └── report.ts         Markdown 报告排版（纯函数）
 │
 └── tools/                工具层：宿主适配
-    ├── display.ts        26 条排版知识 + columns()/displayWidth()（纯函数）
-    ├── create-images.ts  create_images：schema + execute + 同步/后台分支
-    ├── info.ts           info：通用段 + 能力段
-    ├── job-spec.ts       BatchResult → ctx.jobs 的 JobSpec
+    ├── format-info.ts    26 条排版知识 + columns()/displayWidth()（纯函数，只服务 info）
+    ├── create-images.ts  imagegen_create：schema + execute + 同步/后台分支
+    ├── info.ts           imagegen_info：通用段 + 能力段
+    ├── job-definition.ts BatchResult → ctx.jobs 的 ImagegenJobDefinition
     ├── progress.ts       进度行格式化（纯函数）
-    └── publish.ts        saveImage → ImageBlock（逐张 best-effort）
+    └── attach.ts         saveImage → ImageBlock（逐张 best-effort）
 ```
 
 **为什么 `state.ts` 在根级不在 `core/`**：它管的是插件实例的生命周期，不是业务逻辑。放 `core/` 会强迫 `core/` 持有可变状态，破坏 HMR 安全。
@@ -70,7 +70,7 @@ src/
 ```
 index.ts ──→ state.ts
     └────→ tools/*.ts ──→ core/*.ts ──→ config.ts
-                       └→ display.ts
+                       └→ format-info.ts
 ```
 
 ---
@@ -125,7 +125,25 @@ index.ts ──→ state.ts
 
 **必须有参数白名单**：DSH 的 schema 是开放的，未知键被静默丢弃（`dsh-zhihu-search` 踩过）。
 
-### 3.6 输出 schema
+### 3.6 插件配置（非工具参数）
+
+工具参数面向模型，配置面向部署者。两者的命名空间不重叠 —— 模型看不见 `Config`。
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `apiKeyRef` | `CHATGPT2API_API_KEY` | **凭据名，不是密钥**。`.role('credential-ref')` + `.volatile()` |
+| `baseUrl` | `http://127.0.0.1:3000/v1` | 上游地址 |
+| `outputRoot` | `dshPath('data', 'imagegen', 'output')` | 图片落盘根 |
+| `maxGlobalConcurrency` | `4` | 进程级在途上游请求上限 |
+| `timeoutMs` | `600000` | 单请求预算 |
+
+**凭据为什么不写进 `cordis.patch.yml`**：写进去只会被启动期迁徙搬走，然后每次启动告警请你手删，
+而那一行组合配置删不掉。密钥只能从插件配置卡片写入或环境变量提供。
+
+**`apiKeyRef` 而不是 `apiKey`**：这个字段的值是凭据库里的**名字**，不是密钥本身。
+叫 `apiKey` 会诱导人往里填真密钥。
+
+### 3.7 输出 schema
 
 ```ts
 interface CreateImagesOutput {
@@ -160,7 +178,7 @@ interface CreateImagesOutput {
 | 路由（决定调哪个工具） | 这工具干什么、什么时候用 | 工具 `description` |
 | 填参（决定填什么值） | 每个参数的含义与约束 | 参数 `description` |
 | 理解结果 | 本次发生了什么 | `output.render` 的返回 |
-| 组织回复 | 图怎么排 | `info` 的输出（按需查） |
+| 组织回复 | 图怎么排 | `imagegen_info` 的输出（按需查） |
 | 用户查看 | 进度与文件细节 | `presentCall` / `presentResult` |
 | 运维排查 | 启动状态 | `ctx.logger` |
 
@@ -180,16 +198,20 @@ interface CreateImagesOutput {
 
 四段骨架：`what` / `useWhen` / `boundary` / `cost`。
 
-**`create_images`**：
+**工具名带域前缀 `imagegen_`**，对齐组织内其他插件（`harness_run`、`zhihu_search`、
+`dsh_dump_config`）。裸名装进宿主后会与其他插件的工具混在一起，没有归属标识。
+旧 MCP 时代叫 `create_images`，迁到插件形态是**唯一一次改名不破坏用户的时机**。
+
+**`imagegen_create`**：
 
 ```
 生成或修改图片，支持文生图与图生图，多任务自动并发，网关错误自动重试。
-任务带 images 走图生图（第一张参考图是被改的主体），不带走文生图。返回可直接粘贴的 Markdown 图片引用。参数或排版不确定先调 info。
-quality 已移除；size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数必须写进 prompt，尺寸由上游决定。
-写动作：落盘到 output 目录，同名自动加 -2 不覆盖。单次调用 50 秒到 6 分钟。
+任务带 images 走图生图（第一张参考图是被改的主体），不带走文生图。返回可直接粘贴的 Markdown 图片引用。参数或排版不确定先调 imagegen_info。
+size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数必须写进 prompt，尺寸由上游决定；n 最多 4，images 最多 2 张。
+写动作：落盘到 output 目录，同名自动加 -2 不覆盖。单次调用 50 秒到 6 分钟；任务多时先置 background 转后台作业。
 ```
 
-**`info`**：
+**`imagegen_info`**：
 
 ```
 返回参数速查、输出位置规则、Markdown 排版规范与当前配置。
@@ -197,7 +219,7 @@ quality 已移除；size 只取比例不保证精确像素，横竖版用 ratio�
 返回纯文本，不是 JSON。
 ```
 
-### 4.4 `info` 输出结构
+### 4.4 `imagegen_info` 输出结构
 
 保持**纯文本**，但加 `== 标题 ==` 分段：
 
@@ -222,7 +244,7 @@ T1 图文流    图最大、每张带文字时用，不用表格
 ...
 ```
 
-**为什么不结构化成 JSON**：`info` 的读者是模型的语言理解力，不是 `JSON.parse`。纯文本更省 token，模型对对齐表格的理解能力足够。
+**为什么不结构化成 JSON**：`imagegen_info` 的读者是模型的语言理解力，不是 `JSON.parse`。纯文本更省 token，模型对对齐表格的理解能力足够。
 
 ### 4.5 `presentCall` / `presentResult`
 
@@ -274,14 +296,14 @@ interface ToolError {
 
 | 状态 | 住哪 | 为什么 |
 |---|---|---|
-| 并发闸门（`inFlight` + 等待队列） | `state.ts`，以 `{acquire, release}` 接口注入 `core/job.ts` | 现在 `job.mjs` 的 `let inFlight = 0` 是模块级状态，HMR 后新旧两代共用会**静默**降低吞吐 |
+| 并发闸门（`inFlight` + 等待队列） | `state.ts`，以 `{acquire, release}` 接口注入 `core/jobs.ts` | 现在 `job.mjs` 的 `let inFlight = 0` 是模块级状态，HMR 后新旧两代共用会**静默**降低吞吐 |
 | AbortController 表 | `state.ts` | 同步调用与后台作业共享同一张表 |
 | 模型探测缓存 | `state.ts` | `/v1/models` 在插件生命周期内少变 |
 | 单次调用的 AbortController | `execute` 函数内 | 生命周期 = 一次调用 |
 
 **HMR 重载时**：disposer → `state.dispose()` → 等待队列全部 resolve 并带 `disposed` 标记、在途 `abort()`；新 `apply()` → 全新闸门（`inFlight=0`）。已落盘文件保留。
 
-**`core/job.ts` 不持有闸门**，接受 `gate` 参数。测试时喂假闸门，HMR 时闸门随 state 销毁重建，core 层无感知。
+**`core/jobs.ts` 不持有闸门**，接受 `gate` 参数。测试时喂假闸门，HMR 时闸门随 state 销毁重建，core 层无感知。
 
 ---
 
@@ -291,7 +313,7 @@ interface ToolError {
 |---|---|---|
 | `index.mjs` (28) | `index.ts` | **重写**：stdio → `apply(ctx, config)` |
 | `tools.mjs` (301) | 拆为 `tools/{create-images,info,display}.ts` | **重写**：`registerTools(server)` → `createXxxTool(deps)` |
-| `job.mjs` (224) | `core/job.ts` | **小改**：删闸门（改注入）、加 `signal`、加 `onImageSaved` |
+| `job.mjs` (224) | `core/jobs.ts` | **小改**：删闸门（改注入）、加 `signal`、加 `onImageSaved` |
 | `upstream.mjs` (245) | `core/upstream.ts` | **小改**：`AbortSignal.any`、`API_KEY`/`BASE_URL` 改参数、删旧帧形态 |
 | `storage.mjs` (292) | `core/storage.ts` | **小改**：`OUTPUT_ROOT` 改参数 |
 | `size.mjs` (59) | `core/size.ts` | **原样** |
@@ -375,15 +397,15 @@ T1/T2 尤其重要：闸门泄漏**不报错**，只静默降低吞吐。
 2. **`upstream` 支持外部 `AbortSignal`** + **`job` 接受注入闸门**
 3. **修正上游偏差**：`RATIOS` 7→5、删 `quality`、模型改 `auto`+探测
 4. **插件骨架**：`index.ts` + `Config` + `cordis.patch.yml` + locale/icon，Host-only 跑通
-5. **工具迁移**：`create_images` + `info`
-6. **后台作业**：`JobKindMap` 合并 + `job-spec.ts` + `progress.ts`
-7. **图片回传**：`publish.ts`，逐张 `saveImage` + `ImageBlock`
+5. **工具迁移**：`imagegen_create` + `imagegen_info`
+6. **后台作业**：`JobKindMap` 合并 + `job-definition.ts` + `progress.ts`
+7. **图片回传**：`attach.ts`，逐张 `saveImage` + `ImageBlock`
 8. **`presentCall` / `presentResult`**
 9. **迁移与并存**：停 MCP 托管块，装 bundle
 
 ---
 
-## 九、风险清单
+## 十、风险清单
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
@@ -398,7 +420,7 @@ T1/T2 尤其重要：闸门泄漏**不报错**，只静默降低吞吐。
 
 ---
 
-## 十、已定
+## 十一、已定
 
 1. **顶层参数只剩 `jobs` + `concurrency`** — 单任务变啰嗦，换 schema 清爽。
 2. **`n` 上限 4 只在 execute 拦** — DSH schema DSL 无 `maximum`，与 `dsh-zhihu-search` 同样处理。

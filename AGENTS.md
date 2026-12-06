@@ -23,7 +23,7 @@
   core 层**抛出**带 code 的错误，**不记录**日志——日志是工具层职责。
 - **模块顶层零可变状态**：所有状态在 `ctx.effect()` 内创建并由 disposer 释放。
   DSH 有 HMR，顶层状态会让新旧两代插件共用闸门与缓存。
-- **闸门由 `state.ts` 持有、以参数注入 `core/job.ts`**：泄漏不报错，只静默降低吞吐。
+- **闸门由 `state.ts` 持有、以参数注入 `core/jobs.ts`**：泄漏不报错，只静默降低吞吐。
   `callUpstreamLimited` 的 `finally` 必须保证 `release()`。
 
 ## 验证快照
@@ -63,7 +63,7 @@
 | [README.md](README.md) | 对外门面：能力、安装、配置 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 唯一权威设计：分层、参数、文字、状态、迁移、风险 |
 | [docs/PUBLISHING.md](docs/PUBLISHING.md) | 发布前提与验证步骤 |
-| [.agents/notes/](.agents/notes/) | 决策与依据；含被推翻的中间结论与上游证据链 |
+| [.agents/notes/](.agents/notes/) | 决策与依据；含命名决策、被推翻的中间结论、上游证据链 |
 
 **本仓不建**：`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`SUPPORT.md`、
 `PULL_REQUEST_TEMPLATE.md`、`.github/ISSUE_TEMPLATE/*`、`.github/release-drafter.yml`。

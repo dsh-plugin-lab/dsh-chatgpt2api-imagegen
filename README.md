@@ -29,11 +29,11 @@
 
 Two tools for the model:
 
-- `create_images` — generate or edit images in batches. One call takes an array of jobs; each job
+- `imagegen_create` — generate or edit images in batches. One call takes an array of jobs; each job
   carries a prompt, an optional set of reference images, and its own output target. Jobs with
   reference images route to the editing endpoint, the rest to generation. You do not pick the
   endpoint yourself.
-- `info` — parameter reference, output-path rules, and Markdown display conventions for this
+- `imagegen_info` — parameter reference, output-path rules, and Markdown display conventions for this
   plugin. Read it when you are unsure how to lay out generated images in a reply.
 
 Three capabilities that the MCP transport cannot provide:
