@@ -16,6 +16,8 @@
 | `2026-12-06-pre-convergence-architecture.md` | 依据 | 四路独立审查的中间结论，含被终稿推翻的四处主张 |
 | `2026-12-06-migration-plan-input.md` | 依据 | 上游 `chatgpt2api` 的契约勘察证据链 |
 | `2026-12-06-text-inventory-input.md` | 依据 | 模型可见文字的逐项清点 |
+| `2026-12-06-naming-and-icon.md` | 决策 | 工具名加 `imagegen_` 前缀、四处文件重命名、图标选定 |
+| `2026-12-06-bundling-upstream.md` | 依据 | 上游随包携带的可行性：硬阻碍是 OAuth 登录无法自动化 |
 
 ## 去哪查
 
