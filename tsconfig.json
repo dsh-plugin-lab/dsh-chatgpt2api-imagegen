@@ -17,11 +17,8 @@
     "noFallthroughCasesInSwitch": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
   "include": ["src", "test"],
-  // The host half and its tests: no DOM, no JSX. The browser half is checked by
-  // tsconfig.client.json, which adds the DOM library and the JSX transform.
-  "exclude": ["src/client"]
+  "exclude": ["src/client", "lib"]
 }
