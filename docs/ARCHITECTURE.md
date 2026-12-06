@@ -165,6 +165,34 @@ interface CreateImagesOutput {
 
 **为什么结构化而非拼好的字符串**：`output.render` 消费它，`presentResult` 也消费它，后续工具还能复用。拼字符串等于把信息压成只能给人看的一坨。
 
+### 3.8 后台作业的增量显示
+
+当前 MCP 形态下，用户要等全部完成才看到图：
+
+- `readImageSse` 收集所有 SSE 帧才返回 `items[]`
+- `Promise.all` 等所有 job 完成
+- 工具一次性返回纯文本报告
+
+插件化后，**后台模式 + `job.append()`** 解决这个体验问题：
+
+```
+每张图落盘 → job.append("![img](path) #1-2 1024x1024 1.2MB")
+             ↓
+         宿主 registry 按 pumpPollMs（默认 150ms）轮询
+             ↓
+         用户在工具卡片里实时看到缩略图冒出来
+```
+
+这是 `ctx.jobs` 拉式源的附带收益——不是额外工作。同步模式（1-2 张，几十秒）不需要增量显示；后台模式（多张，几分钟）才有意义。
+
+**增量输出 vs 终态交付**：
+
+| 内容 | 通道 | 理由 |
+|---|---|---|
+| 每张落盘后一行 | `job.append()` | 事件驱动，模型可边跑边用路径 |
+| 最终 Markdown 报告 | `JobOutcome.result` | 一次性交付，不受 ring 截断 |
+| `outputLimitBytes` | 32 KiB | 32 张图报告约 6.4KB，留足余量 |
+
 ---
 
 ## 四、文字分工（裁决后）
