@@ -28,3 +28,6 @@ Thumbs.db
 .env
 .env.*
 *.local.yml
+
+# Local scratch: one-off verification scripts and generated test output
+/.local/

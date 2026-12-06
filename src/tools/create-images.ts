@@ -135,10 +135,12 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
             lines.push(`#${result.index + 1} ok ${result.route} ${result.ms}ms`);
             if (result.files) {
               for (const file of result.files) {
+                // 路径统一转正斜杠：反斜杠在 Markdown 里是转义符，引用会渲染不出来。
+                const path = file.path.replaceAll('\\', '/');
                 const dims = file.width && file.height ? `${file.width}x${file.height}` : '?';
                 const size = file.bytes ? `${Math.round(file.bytes / 1024)}KB` : '';
-                lines.push(`  ${file.path} (${dims}${size ? ', ' + size : ''})`);
-                lines.push(`  ![${file.path.split('/').pop()}](<${file.path}>)`);
+                lines.push(`  ${path} (${dims}${size ? ', ' + size : ''})`);
+                lines.push(`  ![${path.split('/').pop()}](<${path}>)`);
               }
             }
           } else {
@@ -147,7 +149,9 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
         }
 
         lines.push('');
-        lines.push(`concurrency=${value.concurrency} outputRoot=${value.outputRoot} elapsed=${value.elapsedMs}ms`);
+        lines.push(
+          `concurrency=${value.concurrency} outputRoot=${value.outputRoot.replaceAll('\\', '/')} elapsed=${value.elapsedMs}ms`,
+        );
         return [{ type: 'text', text: lines.join('\n') }];
       },
     },

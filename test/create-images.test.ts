@@ -1,0 +1,102 @@
+import { describe, it, expect } from 'vitest';
+import { createImagesTool, type CreateImagesOutput } from '../src/tools/create-images.js';
+
+const deps = {
+  apiKey: 'test-key',
+  baseUrl: 'http://127.0.0.1:3999/v1',
+  outputRoot: '/tmp/imagegen-test',
+  maxConcurrency: 4,
+  timeoutMs: 1_000,
+  maxRetries: 0,
+  retryBaseMs: 100,
+  maxReferenceBytes: 30 * 1024 * 1024,
+};
+
+const tool = createImagesTool(deps);
+
+/** 直接构造一份结果，绕过真实上游。 */
+function renderOutput(files: Array<{ path: string; width?: number; height?: number; bytes?: number }>) {
+  const value: CreateImagesOutput = {
+    verdict: '1/1 ok  100ms  concurrency=1',
+    results: [{ index: 0, ok: true, route: 'generate', files, ms: 100 }],
+    concurrency: 1,
+    outputRoot: 'D:\\out',
+    elapsedMs: 100,
+  };
+  const blocks = tool.output!.render!({ jobs: [] } as never, value as never);
+  const first = blocks[0]!;
+  return first.type === 'text' ? first.text : '';
+}
+
+describe('create_images execute 参数校验', () => {
+  it('空 jobs 被拒', async () => {
+    const out = (await tool.execute({ jobs: [] }, {} as never)) as CreateImagesOutput;
+    expect(out.verdict).toContain('jobs 不能为空');
+    expect(out.results).toEqual([]);
+  });
+
+  it('n 超过 4 被拦在上游调用之前', async () => {
+    const out = (await tool.execute({ jobs: [{ prompt: 'x', n: 8 }] }, {} as never)) as CreateImagesOutput;
+    expect(out.verdict).toContain('n 必须在 1-4 之间');
+    expect(out.results).toEqual([]);
+  });
+
+  it('n 小于 1 被拒', async () => {
+    const out = (await tool.execute({ jobs: [{ prompt: 'x', n: 0 }] }, {} as never)) as CreateImagesOutput;
+    expect(out.verdict).toContain('n 必须在 1-4 之间');
+  });
+
+  it('images 超过 2 张被拒', async () => {
+    const out = (await tool.execute(
+      { jobs: [{ prompt: 'x', images: ['a', 'b', 'c'] }] },
+      {} as never,
+    )) as CreateImagesOutput;
+    expect(out.verdict).toContain('images 最多 2 张');
+  });
+
+  it('concurrency 超出 1-6 被拒', async () => {
+    const out = (await tool.execute(
+      { jobs: [{ prompt: 'x' }], concurrency: 99 },
+      {} as never,
+    )) as CreateImagesOutput;
+    expect(out.verdict).toContain('concurrency 必须在 1-6 之间');
+  });
+
+  it('jobs 超过 8 组被拒', async () => {
+    const jobs = Array.from({ length: 9 }, () => ({ prompt: 'x' }));
+    const out = (await tool.execute({ jobs }, {} as never)) as CreateImagesOutput;
+    expect(out.verdict).toContain('最多 8 组');
+  });
+});
+
+describe('create_images render 路径处理', () => {
+  it('反斜杠路径转正斜杠', () => {
+    const text = renderOutput([{ path: 'D:\\out\\a.png', width: 10, height: 10, bytes: 1024 }]);
+    expect(text).not.toContain('\\');
+    expect(text).toContain('D:/out/a.png');
+  });
+
+  it('Markdown 引用用正斜杠', () => {
+    const text = renderOutput([{ path: 'D:\\out\\a.png', width: 10, height: 10 }]);
+    expect(text).toContain('![a.png](<D:/out/a.png>)');
+  });
+
+  it('outputRoot 也转正斜杠', () => {
+    const text = renderOutput([{ path: 'D:\\out\\a.png' }]);
+    expect(text).toContain('outputRoot=D:/out');
+  });
+
+  it('失败项渲染错误文本', () => {
+    const value = {
+      verdict: '0/1 ok',
+      results: [{ index: 0, ok: false, route: 'generate' as const, error: '上游超时', ms: 1 }],
+      concurrency: 1,
+      outputRoot: '/out',
+      elapsedMs: 1,
+    };
+    const first = tool.output.render({ jobs: [] } as never, value as never)[0]!;
+    const text = first.type === 'text' ? first.text : '';
+    expect(text).toContain('FAIL');
+    expect(text).toContain('上游超时');
+  });
+});
