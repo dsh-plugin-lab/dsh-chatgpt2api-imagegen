@@ -214,6 +214,20 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
         };
       }
 
+      // 每次执行都重新解析凭据：改配置不需要重启。
+      const apiKey = await deps.resolveApiKey();
+      if (!apiKey) {
+        return {
+          verdict:
+            '缺少 API Key：凭据库里没有 CHATGPT2API_API_KEY，环境变量也没有。' +
+            '请在插件配置里填 apiKeyRef 对应的凭据，或设置该环境变量。',
+          results: [],
+          concurrency: 0,
+          outputRoot: deps.outputRoot,
+          elapsedMs: 0,
+        };
+      }
+
       // 调用 core/jobs.ts 执行
       const startedAt = Date.now();
       const batch: BatchResult = await runJobs({
@@ -222,7 +236,7 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
         outputRoot: deps.outputRoot,
         maxReferenceBytes: deps.maxReferenceBytes,
         upstream: {
-          apiKey: deps.apiKey,
+          apiKey,
           baseUrl: deps.baseUrl,
           timeoutMs: deps.timeoutMs,
           maxRetries: deps.maxRetries,

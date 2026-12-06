@@ -1,10 +1,16 @@
-// 工具层规则：每个工具一个文件，execute 绝不 throw。
-// 共享助手放 shared.ts，工具文件里不许出现第二份。
-// 工具只声明工作量档（'quick' | 'schemaDump'），预算由 lib/timeouts.ts 取。
+// 工具层依赖契约。
+//
+// 注入这些而不是让工具自己读环境：core 层零宿主依赖，工具层也不该知道凭据从哪来。
 
 export interface ToolDeps {
-  // 运行时依赖，由 index.ts 注入
-  apiKey: string;
+  /**
+   * 解析本次调用要用的 API Key。
+   *
+   * 是函数而不是字符串：凭据可能在运行期被改，每次执行重新解析才不需要重启。
+   * 宿主进程里没有 MCP 时代的 env 块，值主要来自凭据库。
+   */
+  resolveApiKey(): Promise<string>;
+
   baseUrl: string;
   outputRoot: string;
   maxConcurrency: number;

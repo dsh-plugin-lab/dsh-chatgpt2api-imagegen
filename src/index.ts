@@ -3,19 +3,21 @@
 // 职责：
 // - 导出 apply(ctx, config) 注册工具
 // - 管理生命周期（ctx.effect）
-// - 注入依赖（tools、attachments）
+// - 通过凭据服务解析 API Key（不是 process.env —— 宿主进程里没有 MCP 时代的 env 块）
 //
 // 这是唯一接触 Cordis 的文件。
 
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-attachment';
+import { credentialRef, isCredentialRefName, type CredentialRef } from '@deepseek-ai/dsh-credentials';
 import z from '@deepseek-ai/schemastery';
 import { dshPath } from '@deepseek-ai/dsh-home-paths';
 
 import { createImagesTool } from './tools/create-images.js';
 import { infoTool } from './tools/info.js';
 import type { ToolDeps } from './tools/deps.js';
+import { createState, type State } from './state.js';
 
 export const name = 'imagegen';
 
@@ -26,7 +28,6 @@ export interface Config {
   baseUrl?: string;
   outputRoot?: string;
   maxGlobalConcurrency?: number;
-  defaultModel?: string;
   timeoutMs?: number;
   maxRetries?: number;
   retryBaseMs?: number;
@@ -34,21 +35,63 @@ export interface Config {
 }
 
 export const Config = z.object({
+  // 凭据名，不是密钥本身。值从凭据库读，环境变量只是回落。
   apiKeyRef: z.string().default('CHATGPT2API_API_KEY'),
   baseUrl: z.string().default('http://127.0.0.1:3000/v1'),
   outputRoot: z.string().default(dshPath('data', 'imagegen', 'output')),
   maxGlobalConcurrency: z.number().default(4),
-  defaultModel: z.string().default('auto'),
   timeoutMs: z.number().default(600_000),
   maxRetries: z.number().default(2),
   retryBaseMs: z.number().default(5_000),
   maxReferenceBytes: z.number().default(30 * 1024 * 1024),
 });
 
+/** 凭据服务在本模块用到的最小面。 */
+interface CredentialsFace {
+  resolve(ref: CredentialRef): Promise<{ value: string } | undefined>;
+}
+
 export function apply(ctx: Context, config: Config): void {
-  // 构造工具依赖
+  /**
+   * 凭据服务面。由 ctx.inject 就绪后写入，缺席时保持 undefined。
+   *
+   * 不能用 ctx.get('credentials') —— 跨挂载位置并不可靠
+   * （dsh-zhihu-search 实测：同一上下文里 ctx.tools 正常而 ctx.get('credentials') 拿不到）。
+   */
+  let credentialFace: CredentialsFace | undefined;
+
+  /**
+   * 把引用名收窄成 seam 认得的 CredentialRef；语法之外的名字返回 undefined。
+   *
+   * 引用名在配置里是自由文本，而 seam 的语法是 POSIX shell 标识符。
+   * 一个 typo 不该在请求路径上炸开 —— 按「未配置」处理才是对的。
+   */
+  const brand = (reference: string): CredentialRef | undefined =>
+    isCredentialRefName(reference) ? credentialRef(reference) : undefined;
+
+  /**
+   * 解析本次调用要用的 API Key。
+   *
+   * 顺序：凭据域 → 进程环境。后者是回落，因为宿主进程里没有 MCP 时代的 env 块。
+   * 每次调用重新解析，不缓存 —— 改凭据不需要重启。
+   */
+  const resolveApiKey = async (): Promise<string> => {
+    const reference = config.apiKeyRef || 'CHATGPT2API_API_KEY';
+
+    if (credentialFace) {
+      const ref = brand(reference);
+      if (ref) {
+        const resolved = await credentialFace.resolve(ref);
+        if (resolved?.value?.trim()) return resolved.value;
+      }
+    }
+
+    // 回落：进程环境。空白一律算未配置。
+    return process.env[reference]?.trim() ?? '';
+  };
+
   const deps: ToolDeps = {
-    apiKey: process.env[config.apiKeyRef ?? 'CHATGPT2API_API_KEY'] ?? '',
+    resolveApiKey,
     baseUrl: config.baseUrl ?? 'http://127.0.0.1:3000/v1',
     outputRoot: config.outputRoot ?? dshPath('data', 'imagegen', 'output'),
     maxConcurrency: config.maxGlobalConcurrency ?? 4,
@@ -58,8 +101,16 @@ export function apply(ctx: Context, config: Config): void {
     maxReferenceBytes: config.maxReferenceBytes ?? 30 * 1024 * 1024,
   };
 
-  // 注册工具
+  // 接入凭据服务。可选依赖：缺席时工具照常注册，调用时返回「未配置」。
+  ctx.inject(['credentials'], (credCtx) => {
+    credentialFace = credCtx.credentials as unknown as CredentialsFace;
+  });
+
   ctx.effect(() => {
+    const state: State = createState({
+      maxConcurrency: config.maxGlobalConcurrency ?? 4,
+    });
+
     const disposers = [
       ctx.tools.register(createImagesTool(deps)),
       ctx.tools.register(infoTool(deps)),
@@ -69,6 +120,7 @@ export function apply(ctx: Context, config: Config): void {
       for (const dispose of disposers.reverse()) {
         dispose();
       }
+      state.dispose();
     };
   }, 'imagegen: tool registration');
 }

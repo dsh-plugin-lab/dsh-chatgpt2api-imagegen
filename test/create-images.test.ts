@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createImagesTool, type CreateImagesOutput } from '../src/tools/create-images.js';
 
 const deps = {
-  apiKey: 'test-key',
+  resolveApiKey: async () => 'test-key',
   baseUrl: 'http://127.0.0.1:3999/v1',
   outputRoot: '/tmp/imagegen-test',
   maxConcurrency: 4,

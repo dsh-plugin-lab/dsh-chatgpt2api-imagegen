@@ -72,6 +72,7 @@
     "@deepseek-ai/dsh-jobs": "^0.2.3-alpha.4",
     "@deepseek-ai/dsh-attachment": "^0.2.3-alpha.4",
     "@deepseek-ai/dsh-home-paths": "^0.2.3-alpha.4",
+    "@deepseek-ai/dsh-credentials": "^0.2.3-alpha.4",
     "@deepseek-ai/schemastery": "^3.19.0"
   },
   "devDependencies": {
@@ -80,6 +81,7 @@
     "@deepseek-ai/dsh-jobs": "^0.2.3-alpha.4",
     "@deepseek-ai/dsh-attachment": "^0.2.3-alpha.4",
     "@deepseek-ai/dsh-home-paths": "^0.2.3-alpha.4",
+    "@deepseek-ai/dsh-credentials": "^0.2.3-alpha.4",
     "@deepseek-ai/schemastery": "^3.19.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.0",
