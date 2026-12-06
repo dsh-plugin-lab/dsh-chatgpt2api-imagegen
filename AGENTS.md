@@ -1,0 +1,70 @@
+# dsh-imagegen — 维护索引
+
+## 全局规则
+
+- 架构与不可破坏的约束 → [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- 决策与依据 → [.agents/notes/](.agents/notes/)
+- 发布流程 → [docs/PUBLISHING.md](docs/PUBLISHING.md)
+- 组织级公约与判据 → [dsh-plugin-lab/.github](https://github.com/dsh-plugin-lab/.github)
+
+## 常用命令
+
+- `pnpm run check` — 提交前跑这个（typecheck + build + test + lint + format + check:deps + check:release）
+- `pnpm run test` — vitest，离线可跑，不联网不需要密钥
+- `pnpm run check:deps` — 校验 `src/core/` 没有 import 任何 `@deepseek-ai/*`
+- `pnpm run check:release` — 发布态不变量（`files`、图标、locale、`engines.dsh`）
+
+检查选择：改源码 → `pnpm run check`；改文档 → 链接校验；改 `package.json` → 全套。
+
+## 架构纪律
+
+- **依赖单向**：`index.ts` → `tools/` → `core/`。禁止反向 import。
+- **`src/core/` 零宿主依赖**：不得 import 任何 `@deepseek-ai/*`。这条由 `check:deps` 机检。
+  core 层**抛出**带 code 的错误，**不记录**日志——日志是工具层职责。
+- **模块顶层零可变状态**：所有状态在 `ctx.effect()` 内创建并由 disposer 释放。
+  DSH 有 HMR，顶层状态会让新旧两代插件共用闸门与缓存。
+- **闸门由 `state.ts` 持有、以参数注入 `core/job.ts`**：泄漏不报错，只静默降低吞吐。
+  `callUpstreamLimited` 的 `finally` 必须保证 `release()`。
+
+## 验证快照
+
+设计阶段，尚无 CI。实施后换成 Actions 徽章（自更新来源，不抄数字）。
+
+## 待办
+
+- [ ] 平移 `imagegen-mcp/src/*.mjs` → `src/core/*.ts`，保留可用的 selftest
+- [ ] `upstream` 支持外部 `AbortSignal`（用 `AbortSignal.any` 合并 timeout）
+- [ ] `job` 接受注入闸门 + 进度回调 + 增量落盘
+- [ ] 插件骨架跑通（Host-only）
+- [ ] 后台作业接入 `ctx.jobs`
+- [ ] 图片回传接入 `ctx.attachments`
+- [ ] 实测 `maxImagesPerMessage`，定 `ImageBlock` 张数上限
+
+## 活跃坑
+
+- **`engines.dsh` 必须带 prerelease 后缀**：运行版本 `0.2.3-alpha.4`，写 `^0.2.3` 会拒绝匹配而装不上。
+- **`ctx.jobs` 的 `JobKindMap` 用声明合并扩展**：类型从 `@deepseek-ai/dsh-jobs/view` 取，不是主入口。
+- **`ctx.attachment.saveImage()` 要逐张调**：批量 `saveImages()` 遇超限整体抛错，一张超限整批失败。
+- **附件服务包名是 `dsh-attachment`，无 s**：写成 `dsh-attachments` 会装不上。
+- **`cordis` 实际是 `4.2.0-alpha.3`**：写 `^4.1.0` 不匹配 prerelease。
+- **宿主本身会渲染 `ImageBlock`**：`dsh-client-ui-attachment` 注册了 `tool.call.images` slot，
+  插件不需要写 UI。
+- **参考图 ≤2 张**：上游 `prepareMaxUploadIDs = 2`，第 3 张会让 prepare 返回 422。
+- **`n` 上限 4**：上游 Go 代码字面量（三处硬限），不在配置文件，无法动态获取。
+- **比例只有 5 档**：1:1 / 4:3 / 3:4 / 16:9 / 9:16；`3:2` / `2:3` 会被就近匹配成别的比例。
+- **请求体 ≤50MB**：上游 `max_upload_mb: 50`，base64 会膨胀约 1.33 倍。
+- **`.ps1` 必须是 UTF-8 with BOM**：PowerShell 5.1 按 GBK 解码会语法错。
+- **文本文件统一 UTF-8 无 BOM、LF**。
+
+## 文档地图
+
+| 文档 | 内容 |
+| --- | --- |
+| [README.md](README.md) | 对外门面：能力、安装、配置 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 唯一权威设计：分层、参数、文字、状态、迁移、风险 |
+| [docs/PUBLISHING.md](docs/PUBLISHING.md) | 发布前提与验证步骤 |
+| [.agents/notes/](.agents/notes/) | 决策与依据；含被推翻的中间结论与上游证据链 |
+
+**本仓不建**：`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`SUPPORT.md`、
+`PULL_REQUEST_TEMPLATE.md`、`.github/ISSUE_TEMPLATE/*`、`.github/release-drafter.yml`。
+它们由组织仓 `.github` 回退，建了会遮蔽统一版本。

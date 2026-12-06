@@ -1,0 +1,23 @@
+# .agents/notes/ — 决策与依据
+
+装两类记录，都是「为什么这么定」：
+
+| 类型 | 触发 | 特征 |
+|---|---|---|
+| 决策 | 面对岔路口选了 A 不选 B | 必须有「替代方案」段 |
+| 依据 | 勘察 / 评估 / 审查等调查 | 本身不含选择动作 |
+
+规则见 [AGENTS.md](AGENTS.md)。
+
+## 本目录现有记录
+
+| 文件 | 类型 | 内容 |
+|---|---|---|
+| `2026-12-06-pre-convergence-architecture.md` | 依据 | 四路独立审查的中间结论，含被终稿推翻的四处主张 |
+| `2026-12-06-migration-plan-input.md` | 依据 | 上游 `chatgpt2api` 的契约勘察证据链 |
+| `2026-12-06-text-inventory-input.md` | 依据 | 模型可见文字的逐项清点 |
+
+## 去哪查
+
+- 设计结论 → [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md)
+- 发布流程 → [docs/PUBLISHING.md](../../docs/PUBLISHING.md)

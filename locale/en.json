@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Image generation",
+    "description": "Generate and edit images with background jobs, progress reporting, and model-visible outputs."
+  }
+}

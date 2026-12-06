@@ -1,0 +1,94 @@
+{
+  "name": "dsh-imagegen",
+  "version": "0.1.0",
+  "description": "Image generation and editing for DeepSeek Harness, with background jobs and model-visible outputs.",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "image",
+    "generation",
+    "editing"
+  ],
+  "license": "MIT",
+  "author": "zlZayn",
+  "icon": "./icon.svg",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dsh-plugin-lab/dsh-imagegen.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dsh-plugin-lab/dsh-imagegen/issues"
+  },
+  "homepage": "https://github.com/dsh-plugin-lab/dsh-imagegen#readme",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js"
+    },
+    "./core": {
+      "types": "./lib/core/index.d.ts",
+      "import": "./lib/core/index.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "!lib/**/*.map",
+    "icon.svg",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20",
+    "dsh": "^0.2.3-alpha.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check:release": "node scripts/check-release.mjs",
+    "check:deps": "node scripts/check-deps.mjs",
+    "check": "pnpm run typecheck && pnpm run build && pnpm run test && pnpm run lint && pnpm run format:check && pnpm run check:deps && pnpm run check:release"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.2.0-alpha.3",
+    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.4",
+    "@deepseek-ai/dsh-jobs": "^0.2.3-alpha.4",
+    "@deepseek-ai/dsh-attachment": "^0.2.3-alpha.4",
+    "@deepseek-ai/dsh-home-paths": "^0.2.3-alpha.4",
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.2.0-alpha.3",
+    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.4",
+    "@deepseek-ai/dsh-jobs": "^0.2.3-alpha.4",
+    "@deepseek-ai/dsh-attachment": "^0.2.3-alpha.4",
+    "@deepseek-ai/dsh-home-paths": "^0.2.3-alpha.4",
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.0",
+    "eslint": "^10.11.0",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.12.0",
+    "prettier": "^3.9.9",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.70.1",
+    "vitest": "^4.1.11"
+  }
+}
