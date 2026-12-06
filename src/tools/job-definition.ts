@@ -68,6 +68,15 @@ export function buildImageJobSpec(options: RunJobsOptions, meta: ImageJobMeta): 
           const ok = batch.results.filter((r) => r.ok).length;
           const total = batch.results.length;
 
+          // 取消时 runJobs 不抛异常：它把每个任务收敛成 { ok: false, error: 'cancelled' }。
+          // 所以这里要显式看 signal，否则被杀掉的作业会被报成 completed。
+          if (abortController.signal.aborted) {
+            return {
+              status: 'killed' as const,
+              detail: `cancelled after ${ok}/${total} ok`,
+            };
+          }
+
           return {
             status: 'completed' as const,
             detail: `${ok}/${total} ok`,
