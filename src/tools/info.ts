@@ -11,6 +11,7 @@ import { PARAMS, OUTPUT, DISPLAY_RULES, DISPLAY_TEMPLATES, EXAMPLES } from './fo
 import { IMAGE_MODELS, RATIOS, RESOLUTIONS, IMAGE_SIZES, UPSTREAM } from '../core/config.js';
 
 export interface InfoOutput {
+  /** 插件自身版本，来自 package.json，不是上游服务的版本。 */
   version: string;
   upstream: string;
   backend: string;
@@ -64,7 +65,8 @@ export function infoTool(deps: ToolDeps): ToolDefinition {
 
         lines.push('== 默认配置 ==');
         lines.push(`model       ${value.defaults.model}`);
-        lines.push(`output      ${value.defaults.output}`);
+        // 路径统一转正斜杠：反斜杠在 Markdown 里是转义符，复制出去也容易出错。
+        lines.push(`output      ${value.defaults.output.replaceAll('\\', '/')}`);
         lines.push(`concurrency ${value.defaults.concurrency}`);
         lines.push(`timeoutMs   ${value.defaults.timeoutMs}`);
         lines.push('');
@@ -124,7 +126,7 @@ export function infoTool(deps: ToolDeps): ToolDefinition {
 
     async execute(_args: unknown, _exec) {
       return {
-        version: '0.14.0',
+        version: deps.version,
         upstream: deps.baseUrl,
         backend: `${UPSTREAM.name} ${UPSTREAM.baseline}`,
         models: IMAGE_MODELS,

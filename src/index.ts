@@ -10,6 +10,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-jobs';
+import { readFileSync } from 'node:fs';
 import {
   credentialRef,
   isCredentialRefName,
@@ -26,6 +27,25 @@ import { createState, type State } from './state.js';
 export const name = 'imagegen';
 
 export const inject = ['tools'];
+
+/**
+ * 插件自己的版本号，唯一来源是 package.json。
+ *
+ * 用相对当前模块解析而不是 process.cwd()：宿主从任意目录启动都成立。
+ * 读不到时回退成 'unknown'，不抛 —— 版本号缺失不该让插件装不上。
+ */
+function readVersion(): string {
+  try {
+    const here = new URL('../package.json', import.meta.url);
+    const parsed = JSON.parse(readFileSync(here, 'utf8')) as { version?: unknown };
+    return typeof parsed.version === 'string' && parsed.version ? parsed.version : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** 读取一次，整个插件生命周期共用。 */
+const VERSION = readVersion();
 
 export interface Config {
   apiKeyRef?: string;
@@ -123,6 +143,7 @@ export function apply(ctx: Context, config: Config): void {
     // 这里拿到的就是最终值。
     const deps: ToolDeps = {
       ...services,
+      version: VERSION,
       resolveApiKey,
       gate: state.gate,
       registerAbort(key, controller) {

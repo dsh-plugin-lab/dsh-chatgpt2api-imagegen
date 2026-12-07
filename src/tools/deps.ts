@@ -7,6 +7,14 @@ import type { Gate } from '../core/config.js';
 
 export interface ToolDeps {
   /**
+   * 插件版本，从 package.json 读，由 index.ts 注入。
+   *
+   * 不要在工具层写死版本号：那份数字会随发布漂移，
+   * 而 info 工具报出来的版本是用户判断"装的是哪一版"的唯一依据。
+   */
+  version: string;
+
+  /**
    * 解析本次调用要用的 API Key。
    *
    * 是函数而不是字符串：凭据可能在运行期被改，每次执行重新解析才不需要重启。
