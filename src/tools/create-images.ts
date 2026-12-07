@@ -3,11 +3,13 @@
 // 职责：
 // - 接收 jobs 数组，每个 job 是一组生图任务
 // - 支持同步模式（少量任务）和后台模式（background: true → ctx.jobs）
-// - 落盘的图片存进附件系统，render 阶段发 ImageBlock 给宿主渲染
+// - 输出只有文本：文件路径 + Markdown 图片引用
 //
-// 为什么图片要在 execute 存、render 发：
-// defineTool 的 execute 只能返回纯 JSON 值，ImageBlock 属于 ContentBlock，
-// 只能在 output.render 里产出。所以 execute 把附件 ref 塞进返回值。
+// 为什么不发 ImageBlock：
+// 宿主 `dsh-client-ui-tool` 的 image-card-model.ts 把卡片渲染写死成
+// `if (call?.name !== 'read_image') return null`，所以本工具回传的
+// ImageBlock 不会变成画廊，只会走通用卡片。为它多读一遍磁盘、
+// 多存一份附件是纯浪费，因此整条附件链路不接。
 
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools';
 import type { ContentBlock } from '@deepseek-ai/dsh-llm';
@@ -17,13 +19,6 @@ import type { ToolDeps } from './deps.js';
 import { runJobs, type BatchResult, type JobResult } from '../core/jobs.js';
 import { RATIOS, RESOLUTIONS, IMAGE_SIZES } from '../core/config.js';
 import { buildImageJobSpec } from './job-definition.js';
-import {
-  imageBlock,
-  MAX_IMAGE_BLOCKS,
-  saveImageRef,
-  serializeRef,
-  type SerializedImageRef,
-} from './attach.js';
 
 export interface CreateImagesArgs {
   jobs: Array<{
@@ -50,10 +45,6 @@ export type SavedImage = {
   bytes?: number;
   frames?: number;
   animated?: boolean;
-  /** 附件引用（已摊平），render 阶段转成 ImageBlock。 */
-  ref?: SerializedImageRef;
-  /** 没发出 ImageBlock 的原因，给用户看。有 ref 时不该有它。 */
-  notice?: string;
 };
 
 export type CreateImagesOutput = {
@@ -73,9 +64,8 @@ export type CreateImagesOutput = {
   jobId?: JobId;
 };
 
-/** 把 core 层的文件信息转成带附件引用的输出形态。 */
-async function attachFiles(
-  deps: ToolDeps,
+/** 把 core 层的文件信息摊平成可 JSON 化的输出形态。 */
+function toSavedImages(
   files: Array<{
     path: string;
     width?: number;
@@ -84,40 +74,15 @@ async function attachFiles(
     frames?: number;
     animated?: boolean;
   }>,
-): Promise<SavedImage[]> {
-  const attachments = deps.attachments;
-
-  // 读取要并发：一串 for await 会在 32 张图时多花几十秒。
-  // 读盘与 saveImage 都是 IO，并发安全。
-  return Promise.all(
-    files.map(async (file, index): Promise<SavedImage> => {
-      const base: SavedImage = {
-        path: file.path,
-        ...(file.width !== undefined ? { width: file.width } : {}),
-        ...(file.height !== undefined ? { height: file.height } : {}),
-        ...(file.bytes !== undefined ? { bytes: file.bytes } : {}),
-        ...(file.frames !== undefined ? { frames: file.frames } : {}),
-        ...(file.animated !== undefined ? { animated: file.animated } : {}),
-      };
-
-      // GIF 不发 ImageBlock（模型只看第一帧），也不值得占附件存储。
-      // 超过上限的只给路径，不占模型上下文。
-      if (!attachments) {
-        // 附件服务未挂载，告诉用户为什么没图。
-        base.notice = '附件服务未挂载，图片只保存到磁盘，无法在工具卡片中预览';
-      } else if (!file.animated && index < MAX_IMAGE_BLOCKS) {
-        const outcome = await saveImageRef(attachments, file.path);
-        if (outcome.ok) {
-          base.ref = serializeRef(outcome.ref);
-        } else {
-          // 把失败原因带给用户，否则他们不知道为什么没图。
-          base.notice = `附件存储失败：${outcome.reason}`;
-        }
-      }
-
-      return base;
-    }),
-  );
+): SavedImage[] {
+  return files.map((file) => ({
+    path: file.path,
+    ...(file.width !== undefined ? { width: file.width } : {}),
+    ...(file.height !== undefined ? { height: file.height } : {}),
+    ...(file.bytes !== undefined ? { bytes: file.bytes } : {}),
+    ...(file.frames !== undefined ? { frames: file.frames } : {}),
+    ...(file.animated !== undefined ? { animated: file.animated } : {}),
+  }));
 }
 
 /** 校验失败时的统一空结果。 */
@@ -215,7 +180,6 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
       render: (_args: CreateImagesArgs, raw: unknown): ContentBlock[] => {
         const value = raw as CreateImagesOutput;
         const lines: string[] = [value.verdict, ''];
-        const blocks: ContentBlock[] = [];
 
         for (const result of value.results) {
           if (result.ok) {
@@ -227,15 +191,6 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
               const size = file.bytes ? `${Math.round(file.bytes / 1024)}KB` : '';
               lines.push(`  ${path} (${dims}${size ? ', ' + size : ''})`);
               lines.push(`  ![${path.split('/').pop()}](<${path}>)`);
-
-              // 有附件引用才发 ImageBlock，宿主 tool.call.images slot 会渲染缩略图。
-              const block = imageBlock(file.ref);
-              if (block) blocks.push(block);
-
-              // 附件存储失败时显示原因，否则用户不知道为什么没图。
-              if (file.notice) {
-                lines.push(`  notice: ${file.notice}`);
-              }
             }
           } else {
             lines.push(`#${result.index + 1} FAIL ${result.error}`);
@@ -247,7 +202,7 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
           `concurrency=${value.concurrency} outputRoot=${value.outputRoot.replaceAll('\\', '/')} elapsed=${value.elapsedMs}ms`,
         );
 
-        return [{ type: 'text', text: lines.join('\n') }, ...blocks];
+        return [{ type: 'text', text: lines.join('\n') }];
       },
     },
 
@@ -357,7 +312,7 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
           index: r.index,
           ok: r.ok,
           route: r.route,
-          ...(r.files ? { files: await attachFiles(deps, r.files) } : {}),
+          ...(r.files ? { files: toSavedImages(r.files) } : {}),
           ...(r.error !== undefined ? { error: r.error } : {}),
           ms: r.ms,
         });

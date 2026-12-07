@@ -47,6 +47,6 @@
 - `animated: true` 未在本轮实测（早前单独验证过：11 帧 GIF，267s）
 - `resolution` 与 `size` 未实测
 - 后台作业（`background: true`）只写进 schema，**尚未接入 `ctx.jobs`**
-- 图片回传（`attach.ts`）**尚未接入 `ctx.attachments`**
+- 图片回传（`attach.ts`）**已放弃** -- 宿主只对 `read_image` 渲染图片画廊，`ImageBlock` 链路不通
 
-后两项是设计的第 6、7 步，代码已有但未接线。
+后台作业是设计的第 6 步，代码已有但未接线。图片回传原为第 7 步，已放弃。

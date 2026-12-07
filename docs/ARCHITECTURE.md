@@ -41,15 +41,14 @@ src/
     ├── create-images.ts  imagegen_create：schema + execute + 同步/后台分支
     ├── info.ts           imagegen_info：通用段 + 能力段
     ├── job-definition.ts BatchResult → ctx.jobs 的 ImagegenJobDefinition
-    ├── progress.ts       进度行格式化（纯函数）
-    └── attach.ts         saveImage → ImageBlock（逐张 best-effort）
+    └── progress.ts       进度行格式化（纯函数）
 ```
 
 **为什么 `state.ts` 在根级不在 `core/`**：它管的是插件实例的生命周期，不是业务逻辑。放 `core/` 会强迫 `core/` 持有可变状态，破坏 HMR 安全。
 
 **为什么 `provider.ts` 没有**：见裁决表。`upstream.ts` 直接就是上游面，导出 `probeModels()`。
 
-**文件薄不薄不重要**：`progress.ts` 可能只有 20 行。保留它的理由是**依赖不同**（纯函数 vs `ctx.jobs` vs `ctx.attachments`），不是代码量。实现时若发现真没内容，合并即可。
+**文件薄不薄不重要**：`progress.ts` 可能只有 20 行。保留它的理由是**依赖不同**（纯函数 vs `ctx.jobs`），不是代码量。实现时若发现真没内容，合并即可。
 
 ---
 
@@ -159,7 +158,6 @@ interface CreateImagesOutput {
   concurrency: number
   outputRoot: string
   elapsedMs: number
-  attachments?: Array<{ path: string; attachmentId: string }>  // 成功存进附件系统的项
 }
 ```
 
@@ -281,7 +279,7 @@ T1 图文流    图最大、每张带文字时用，不用表格
 | 函数 | 显示什么 | 不显示什么 |
 |---|---|---|
 | `presentCall` | 任务数、并发、每组的 prompt 摘要 + 模式标记 | 时间（纯函数读不到） |
-| `presentResult` | 成功/总数、每张图的文件名与尺寸、失败原因、总耗时（从结果里取） | 缩略图（宿主 `tool.call.images` 自动渲染，重复显示是冗余） |
+| `presentResult` | 成功/总数、每张图的文件名与尺寸、失败原因、总耗时（从结果里取） | 缩略图（用户点 Markdown 链接查看原图） |
 
 ### 4.6 locale 文案
 
@@ -427,7 +425,7 @@ T1/T2 尤其重要：闸门泄漏**不报错**，只静默降低吞吐。
 4. **插件骨架**：`index.ts` + `Config` + `cordis.patch.yml` + locale/icon，Host-only 跑通
 5. **工具迁移**：`imagegen_create` + `imagegen_info`
 6. **后台作业**：`JobKindMap` 合并 + `job-definition.ts` + `progress.ts`
-7. **图片回传**：`attach.ts`，逐张 `saveImage` + `ImageBlock`
+7. ~~**图片回传**~~：已放弃。宿主只对 `read_image` 工具渲染图片画廊，`ImageBlock` 链路不通。输出改为纯文本（路径 + Markdown 引用）。
 8. **`presentCall` / `presentResult`**
 9. **迁移与并存**：停 MCP 托管块，装 bundle
 
@@ -441,8 +439,6 @@ T1/T2 尤其重要：闸门泄漏**不报错**，只静默降低吞吐。
 | 热重载时作业跑一半 | 报告丢失，文件保留 | `ctx.effect` 清理 abort 在途；`ctx.jobs` 的 `disposeAll` 处理记录 |
 | 闸门泄漏 | 吞吐静默下降，**不报错** | `callUpstreamLimited` 的 `finally` 保证 `release()`；T1/T2 测试守着 |
 | 闸门饥饿 | 其他 agent 等闸门 | 预期行为；可观测（`job_list`），不引入第二层配额 |
-| `ImageBlock` 爆 context | 请求失败 | 限 N 张；文本路由自动降级占位符 |
-| 附件超限 | 部分图无 attachmentId | 逐张 try/catch，文本摘要始终完整 |
 | `engines.dsh` 不匹配 | 装不上 | 必须写 `^0.2.3-alpha.4`；`^0.2.3` 会拒绝 prerelease |
 | `n > 4` 到 execute 才报 | 模型多一次往返 | 描述写明范围；execute 拦在上游调用之前，不触上游 |
 
@@ -458,6 +454,5 @@ T1/T2 尤其重要：闸门泄漏**不报错**，只静默降低吞吐。
 
 **仍待定**（实施时确认）：
 
-- **`maxImagesPerMessage` 的实际值** — 未实测，`ImageBlock` 张数上限暂定 4，实现时实测后定。
 - **是否保留 MCP 形态** — `package.json` 已写 `"./core"` export，倾向保留。
   代价：`core/` 必须永远零宿主依赖。

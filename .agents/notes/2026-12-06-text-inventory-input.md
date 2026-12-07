@@ -2,6 +2,8 @@
 
 状态：已归档——结论并入 [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) 第四节。
 
+> 注意：本文写于图片回传功能放弃之前。文中关于 `ImageBlock` 自动渲染、`tool.call.images` slot 的描述已不再反映当前实现。图片回传已放弃，原因：宿主只对 `read_image` 工具渲染图片画廊。当前输出形态为纯文本（路径 + Markdown 引用）。
+
 ## 本文的用途
 
 清点 `imagegen-mcp` 里每一处会到达模型视野的文字，判断插件化后的去向。

@@ -98,6 +98,25 @@ describe('create_images render 路径处理', () => {
     expect(text).toContain('outputRoot=D:/out');
   });
 
+  it('只产出文本块，不产出图片块', () => {
+    const value: CreateImagesOutput = {
+      verdict: '1/1 ok',
+      results: [{ index: 0, ok: true, route: 'generate', files: [{ path: '/out/a.png' }], ms: 1 }],
+      concurrency: 1,
+      outputRoot: '/out',
+      elapsedMs: 1,
+    };
+    const blocks = tool.output!.render!({ jobs: [] } as never, value as never);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.type).toBe('text');
+  });
+
+  it('绝对路径原样出现在输出里', () => {
+    const text = renderOutput([{ path: 'D:/图/助残奔跑/成品.png', width: 1086, height: 1448 }]);
+    expect(text).toContain('D:/图/助残奔跑/成品.png');
+    expect(text).toContain('![成品.png](<D:/图/助残奔跑/成品.png>)');
+  });
+
   it('失败项渲染错误文本', () => {
     const value = {
       verdict: '0/1 ok',

@@ -41,8 +41,9 @@ Three capabilities that the MCP transport cannot provide:
 - **Background jobs.** A large batch can run as a `ctx.jobs` job: the agent keeps working, reads
   progress with `job_output`, and cancels with `job_kill`. A finished job reports once through its
   own completion notice.
-- **Model-visible images.** Generated images are published as attachments, so a multimodal route
-  receives them as image blocks instead of only a path.
+- **Markdown image output.** Each generated image is saved to disk and reported as a file path with
+  size, followed by a Markdown image reference `![name](<path>)`. The user opens the image by
+  clicking the Markdown link.
 - **Configuration card.** Credentials live in the credential store, not in composed YAML, and
   editing them does not need a restart.
 

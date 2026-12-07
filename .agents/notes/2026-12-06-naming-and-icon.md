@@ -28,7 +28,7 @@
 
 | 旧 | 新 | 理由 |
 |---|---|---|
-| `tools/publish.ts` | `tools/attach.ts` | 与 `docs/PUBLISHING.md` 解耦；实际动作是存附件 |
+| `tools/publish.ts` | ~~`tools/attach.ts`~~ | 与 `docs/PUBLISHING.md` 解耦；实际动作是存附件。该文件后因图片回传链路放弃而整体删除。 |
 | `tools/display.ts` | `tools/format-info.ts` | 它只服务 `imagegen_info` 的输出格式 |
 | `tools/job-spec.ts` | `tools/job-definition.ts` | 类型改名 `ImagegenJobDefinition`，避开宿主 `JobSpec` |
 | `core/job.ts` | `core/jobs.ts` | 管的是「一批任务」，复数更准；对齐 `dsh-harness-dispatcher` |

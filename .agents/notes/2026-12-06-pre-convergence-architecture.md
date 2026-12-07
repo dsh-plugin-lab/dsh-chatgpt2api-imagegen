@@ -2,6 +2,8 @@
 
 状态：已归档——收敛为 [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md)，本文仅存审查过程与未采纳的方案。
 
+> 注意：本文写于图片回传功能放弃之前。文中关于 `attach.ts`、`ctx.attachments`、`ImageBlock` 回传链路的描述已不再反映当前实现。图片回传已放弃，原因：宿主只对 `read_image` 工具渲染图片画廊。当前输出形态为纯文本（路径 + Markdown 引用）。
+
 ## 背景
 
 插件化设计分两轮：先由三路审查（架构分层 / 组织规范 / 技术可行性）给意见，修正一版；

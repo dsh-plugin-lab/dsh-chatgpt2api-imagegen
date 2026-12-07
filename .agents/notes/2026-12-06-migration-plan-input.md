@@ -2,6 +2,8 @@
 
 状态：已归档——结论并入 [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md)，本文保留上游偏差的完整证据链。
 
+> 注意：本文写于图片回传功能放弃之前。文中关于 `attach.ts`、`ctx.attachments`、`ImageBlock` 回传链路的描述已不再反映当前实现。图片回传已放弃，原因：宿主只对 `read_image` 工具渲染图片画廊。当前输出形态为纯文本（路径 + Markdown 引用）。
+
 ## 本文的用途
 
 记录迁移前对上游 `chatgpt2api` 的勘察结果、迁移路径推演、以及当时的风险清单。

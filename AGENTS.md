@@ -37,18 +37,14 @@
 - [ ] `job` 接受注入闸门 + 进度回调 + 增量落盘
 - [ ] 插件骨架跑通（Host-only）
 - [ ] 后台作业接入 `ctx.jobs`
-- [ ] 图片回传接入 `ctx.attachments`
-- [ ] 实测 `maxImagesPerMessage`，定 `ImageBlock` 张数上限
+- [x] ~~图片回传接入 `ctx.attachments`~~ -- 已放弃。宿主 `image-card-model.ts` 只对 `read_image` 工具渲染图片画廊，其它工具的 `ImageBlock` 走通用卡片，链路不通。
+- [x] ~~实测 `maxImagesPerMessage`，定 `ImageBlock` 张数上限~~ -- 随上条一并放弃。
 
 ## 活跃坑
 
 - **`engines.dsh` 必须带 prerelease 后缀**：运行版本 `0.2.3-alpha.4`，写 `^0.2.3` 会拒绝匹配而装不上。
 - **`ctx.jobs` 的 `JobKindMap` 用声明合并扩展**：类型从 `@deepseek-ai/dsh-jobs/view` 取，不是主入口。
-- **`ctx.attachment.saveImage()` 要逐张调**：批量 `saveImages()` 遇超限整体抛错，一张超限整批失败。
-- **附件服务包名是 `dsh-attachment`，无 s**：写成 `dsh-attachments` 会装不上。
 - **`cordis` 实际是 `4.2.0-alpha.3`**：写 `^4.1.0` 不匹配 prerelease。
-- **宿主本身会渲染 `ImageBlock`**：`dsh-client-ui-attachment` 注册了 `tool.call.images` slot，
-  插件不需要写 UI。
 - **参考图 ≤2 张**：上游 `prepareMaxUploadIDs = 2`，第 3 张会让 prepare 返回 422。
 - **`n` 上限 4**：上游 Go 代码字面量（三处硬限），不在配置文件，无法动态获取。
 - **比例只有 5 档**：1:1 / 4:3 / 3:4 / 16:9 / 9:16；`3:2` / `2:3` 会被就近匹配成别的比例。

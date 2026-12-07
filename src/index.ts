@@ -9,7 +9,6 @@
 
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-tools';
-import type {} from '@deepseek-ai/dsh-attachment';
 import type {} from '@deepseek-ai/dsh-jobs';
 import {
   credentialRef,
@@ -99,22 +98,17 @@ export function apply(ctx: Context, config: Config): void {
    * 可选的宿主服务。ctx.inject 的回调在服务就绪时才跑，
    * 那时 ctx.effect 可能已经建好了 deps，所以用 holder 中转而不是直接改 deps。
    */
-  const services: Pick<ToolDeps, 'jobs' | 'attachments'> = {};
+  const services: Pick<ToolDeps, 'jobs'> = {};
 
   // 接入凭据服务。可选依赖：缺席时工具照常注册，调用时返回「未配置」。
   ctx.inject(['credentials'], (credCtx) => {
     credentialFace = credCtx.credentials as unknown as CredentialsFace;
   });
 
-  // 接入后台作业与附件服务。都是可选依赖：
-  // 缺 jobs 时 background: true 明确报错而不是假装成功；
-  // 缺 attachments 时只返回路径，不发 ImageBlock。
+  // 接入后台作业服务。可选依赖：缺 jobs 时 background: true 明确报错，
+  // 而不是假装成功。
   ctx.inject(['jobs'], (jobCtx) => {
     services.jobs = jobCtx.jobs;
-  });
-
-  ctx.inject(['attachments'], (attachCtx) => {
-    services.attachments = attachCtx.attachments;
   });
 
   ctx.effect(() => {
@@ -125,7 +119,7 @@ export function apply(ctx: Context, config: Config): void {
     // gate 必须来自 state：它保证「N 个 agent 各调一次」与
     // 「1 个 agent 调一次带 N 组任务」对上游的压力一致。
     //
-    // jobs / attachments 直接展开：ctx.inject 的回调在 ctx.effect 之前跑，
+    // jobs 直接展开：ctx.inject 的回调在 ctx.effect 之前跑，
     // 这里拿到的就是最终值。
     const deps: ToolDeps = {
       ...services,
