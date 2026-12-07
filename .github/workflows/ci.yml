@@ -47,6 +47,12 @@ jobs:
       - name: Format check
         run: pnpm run format:check
 
+      - name: Dependency direction check
+        run: pnpm run check:deps
+
+      - name: Release invariants check
+        run: pnpm run check:release
+
   # The closing job — the ruleset's required_status_checks names this one status ("CI Success"), so
   # jobs inside this file can come and go without touching the ruleset. Three things cannot move:
   #   1. Judge at step level only. At job level a false condition turns the job `skipped`, and GitHub
