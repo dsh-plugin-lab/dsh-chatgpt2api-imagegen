@@ -290,19 +290,3 @@ async function callOnce(
     throw error;
   }
 }
-
-/** 探测上游可用模型。不可达返回 null，不抛错。 */
-export async function probeModels(baseUrl: string, apiKey?: string): Promise<string[] | null> {
-  try {
-    const response = await fetch(`${baseUrl}/models`, {
-      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) return null;
-
-    const body = (await response.json()) as { data?: Array<{ id?: string }> };
-    return (body?.data ?? []).map(({ id }) => id).filter((id): id is string => Boolean(id));
-  } catch {
-    return null;
-  }
-}

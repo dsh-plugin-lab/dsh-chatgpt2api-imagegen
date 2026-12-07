@@ -8,7 +8,17 @@
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools';
 import type { ToolDeps } from './deps.js';
 import { PARAMS, OUTPUT, DISPLAY_RULES, DISPLAY_TEMPLATES, EXAMPLES } from './format-info.js';
-import { IMAGE_MODELS, RATIOS, RESOLUTIONS, IMAGE_SIZES, UPSTREAM } from '../core/config.js';
+import {
+  IMAGE_MODELS,
+  RATIOS,
+  RESOLUTIONS,
+  IMAGE_SIZES,
+  UPSTREAM,
+  DEFAULT_MODEL,
+  DEFAULT_CONCURRENCY,
+  MAX_JOBS,
+  MAX_CONCURRENCY,
+} from '../core/config.js';
 
 export interface InfoOutput {
   /** 插件自身版本，来自 package.json，不是上游服务的版本。 */
@@ -125,22 +135,24 @@ export function infoTool(deps: ToolDeps): ToolDefinition {
     },
 
     async execute(_args: unknown, _exec) {
+      // 这些值必须来自真实来源：用户改了配置，info 报的数字就得跟着变，
+      // 否则模型会按假数字做决策。
       return {
         version: deps.version,
         upstream: deps.baseUrl,
         backend: `${UPSTREAM.name} ${UPSTREAM.baseline}`,
         models: IMAGE_MODELS,
         defaults: {
-          model: 'auto',
+          model: DEFAULT_MODEL,
           output: deps.outputRoot,
-          concurrency: 3,
+          concurrency: DEFAULT_CONCURRENCY,
           timeoutMs: deps.timeoutMs,
         },
         limits: {
-          maxJobs: 8,
-          maxConcurrency: 6,
-          maxGlobalConcurrency: 4,
-          maxRetries: 2,
+          maxJobs: MAX_JOBS,
+          maxConcurrency: MAX_CONCURRENCY,
+          maxGlobalConcurrency: deps.maxConcurrency,
+          maxRetries: deps.maxRetries,
           maxReferenceBytes: deps.maxReferenceBytes,
         },
         ratios: RATIOS,

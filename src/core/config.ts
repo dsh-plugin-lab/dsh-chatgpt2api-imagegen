@@ -59,9 +59,6 @@ export const IMAGE_MIME_BY_EXT: Record<string, string> = {
   '.bmp': 'image/bmp',
 };
 
-/** 宿主附件服务接受的图片 MIME 子集。bmp 不在其中，存附件前要挡掉。 */
-export const ATTACHABLE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
-
 /**
  * animated=true 时追加到提示词末尾的硬约束。
  * 实测（2026-11-06，Images 2.6 / free 账号）：上游对这句话服从，

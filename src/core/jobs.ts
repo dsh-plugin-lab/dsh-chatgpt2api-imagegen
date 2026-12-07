@@ -34,7 +34,6 @@ export interface NormalizedJob {
   size: string;
   ratio: string;
   sizeNote: string;
-  quality: string;
   n: number;
   targetFile: string;
   dir: string;
@@ -111,7 +110,6 @@ function normalizeJob(
     size: size.size,
     ratio: size.ratio,
     sizeNote: size.note,
-    quality: typeof job.quality === 'string' && job.quality !== 'auto' ? job.quality : '',
     n: typeof job.n === 'number' && job.n > 0 ? job.n : 1,
     targetFile: target.file,
     dir: target.dir,
@@ -168,7 +166,6 @@ async function runJob(job: NormalizedJob, options: RunJobsOptions): Promise<JobR
       ...(job.route === 'edit' ? { images: references } : {}),
       ...(job.size ? { size: job.size } : {}),
       ...(job.ratio ? { aspect_ratio: job.ratio } : {}),
-      ...(job.quality ? { quality: job.quality } : {}),
     };
 
     // 走全局闸门，多个工具调用之间共享在途配额。

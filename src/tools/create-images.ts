@@ -12,12 +12,18 @@
 // 多存一份附件是纯浪费，因此整条附件链路不接。
 
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools';
-import type { ContentBlock } from '@deepseek-ai/dsh-llm';
 import type { JobId } from '@deepseek-ai/dsh-jobs';
 
 import type { ToolDeps } from './deps.js';
 import { runJobs, type BatchResult, type JobResult } from '../core/jobs.js';
-import { RATIOS, RESOLUTIONS, IMAGE_SIZES } from '../core/config.js';
+import {
+  RATIOS,
+  RESOLUTIONS,
+  IMAGE_SIZES,
+  DEFAULT_CONCURRENCY,
+  MAX_CONCURRENCY,
+  MAX_JOBS,
+} from '../core/config.js';
 import { buildImageJobSpec } from './job-definition.js';
 
 export interface CreateImagesArgs {
@@ -45,6 +51,10 @@ export type SavedImage = {
   bytes?: number;
   frames?: number;
   animated?: boolean;
+  /** 上游改写后的提示词。图生图时能看出模型实际按什么画的。 */
+  revisedPrompt?: string;
+  /** 图片来源 URL。上游走 url 而非 b64_json 时有值。 */
+  sourceUrl?: string;
 };
 
 export type CreateImagesOutput = {
@@ -73,6 +83,8 @@ function toSavedImages(
     bytes?: number;
     frames?: number;
     animated?: boolean;
+    revisedPrompt?: string;
+    sourceUrl?: string;
   }>,
 ): SavedImage[] {
   return files.map((file) => ({
@@ -82,6 +94,8 @@ function toSavedImages(
     ...(file.bytes !== undefined ? { bytes: file.bytes } : {}),
     ...(file.frames !== undefined ? { frames: file.frames } : {}),
     ...(file.animated !== undefined ? { animated: file.animated } : {}),
+    ...(file.revisedPrompt !== undefined ? { revisedPrompt: file.revisedPrompt } : {}),
+    ...(file.sourceUrl !== undefined ? { sourceUrl: file.sourceUrl } : {}),
   }));
 }
 
@@ -177,7 +191,7 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
       // 收益不抵成本。模型读到的是 render 产出的文本，schema 只用于类型收窄。
       schema: { type: 'json' } as const,
 
-      render: (_args: CreateImagesArgs, raw: unknown): ContentBlock[] => {
+      render: (_args: CreateImagesArgs, raw: unknown) => {
         const value = raw as CreateImagesOutput;
         const lines: string[] = [value.verdict, ''];
 
@@ -212,8 +226,8 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
         return reject(deps, 'jobs 不能为空，至少给一个任务。');
       }
 
-      if (args.jobs.length > 8) {
-        return reject(deps, `jobs 最多 8 组，当前 ${args.jobs.length} 组。`);
+      if (args.jobs.length > MAX_JOBS) {
+        return reject(deps, `jobs 最多 ${MAX_JOBS} 组，当前 ${args.jobs.length} 组。`);
       }
 
       for (const [i, job] of args.jobs.entries()) {
@@ -225,9 +239,9 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
         }
       }
 
-      const concurrency = args.concurrency ?? 3;
-      if (concurrency < 1 || concurrency > 6) {
-        return reject(deps, `concurrency 必须在 1-6 之间，当前 ${concurrency}。`);
+      const concurrency = args.concurrency ?? DEFAULT_CONCURRENCY;
+      if (concurrency < 1 || concurrency > MAX_CONCURRENCY) {
+        return reject(deps, `concurrency 必须在 1-${MAX_CONCURRENCY} 之间，当前 ${concurrency}。`);
       }
 
       // —— 凭据：每次执行都重新解析，改凭据不需要重启 ——

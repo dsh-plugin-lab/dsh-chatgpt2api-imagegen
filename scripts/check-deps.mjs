@@ -26,7 +26,9 @@ const FORBIDDEN = [
     why: 'core 层不能碰 process；日志与配置是工具层职责',
   },
   { pattern: /from\s+['"](node:)?process['"]/, why: 'core 层不能导入 process 模块' },
-  { pattern: /from\s+['"]\.\.\/(state|index)\.js['"]/, why: 'core 层不能反向依赖上层' },
+  // 任何 ../ 开头的 import 都是反向依赖（core → tools/state/index）
+  // 不要求 .js 后缀：tsconfig 的 moduleResolution: "bundler" 允许无后缀
+  { pattern: /from\s+['"]\.\.\//, why: 'core 层不能反向依赖上层（tools/state/index）' },
 ];
 
 function findTsFiles(dir) {
@@ -71,16 +73,29 @@ function main() {
       .replace(REPO_ROOT + '/', '')
       .replaceAll('\\', '/');
 
+    // 用状态机跟踪块注释：只按行首字符判断会漏掉块注释中间的行，
+    // 那些行里的示例 import 会被误报成违规。
+    let inBlockComment = false;
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      // 跳过注释行，避免文档里的示例被误判
       const trimmed = line.trim();
-      if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) continue;
+
+      // 整行注释与块注释内部一律跳过
+      if (inBlockComment) {
+        if (trimmed.includes('*/')) inBlockComment = false;
+        continue;
+      }
+      if (trimmed.startsWith('//')) continue;
+      if (trimmed.startsWith('/*')) {
+        if (!trimmed.includes('*/')) inBlockComment = true;
+        continue;
+      }
 
       for (const { pattern, why } of FORBIDDEN) {
         if (pattern.test(line)) {
           violations += 1;
-          console.error(`\n❌ ${rel}:${i + 1}`);
+          console.error(`\n? ${rel}:${i + 1}`);
           console.error(`   ${trimmed}`);
           console.error(`   原因：${why}`);
         }
@@ -89,11 +104,11 @@ function main() {
   }
 
   if (violations > 0) {
-    console.error(`\n❌ 失败：${violations} 处违规`);
+    console.error(`\n失败：${violations} 处违规`);
     process.exit(1);
   }
 
-  console.log(`✅ 通过：${files.length} 个文件均无违规`);
+  console.warn(`通过：${files.length} 个文件均无违规`);
 }
 
 main();
