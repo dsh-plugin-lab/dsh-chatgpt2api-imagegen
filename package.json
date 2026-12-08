@@ -15,12 +15,12 @@
   "icon": "./icon.svg",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dsh-plugin-lab/dsh-imagegen.git"
+    "url": "git+https://github.com/dsh-plugin-lab/dsh-chatgpt2api-imagegen.git"
   },
   "bugs": {
-    "url": "https://github.com/dsh-plugin-lab/dsh-imagegen/issues"
+    "url": "https://github.com/dsh-plugin-lab/dsh-chatgpt2api-imagegen/issues"
   },
-  "homepage": "https://github.com/dsh-plugin-lab/dsh-imagegen#readme",
+  "homepage": "https://github.com/dsh-plugin-lab/dsh-chatgpt2api-imagegen#readme",
   "type": "module",
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",

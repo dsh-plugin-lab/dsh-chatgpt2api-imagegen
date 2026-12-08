@@ -56,7 +56,7 @@
 
 | 项 | 值 | 复查 |
 |---|---|---|
-| ruleset `protect-main` | 禁删 + 禁强推 + 必须 PR + `CI Success` | `gh api repos/dsh-plugin-lab/dsh-imagegen/rules/branches/main` |
+| ruleset `protect-main` | 禁删 + 禁强推 + 必须 PR + `CI Success` | `gh api repos/dsh-plugin-lab/dsh-chatgpt2api-imagegen/rules/branches/main` |
 | 私密漏洞报告 | 开 | `gh api .../private-vulnerability-reporting` |
 | Dependabot 安全更新 | 开 | `gh api .../automated-security-fixes` |
 | Discussions | 关 | `gh api ...` 的 `has_discussions` |

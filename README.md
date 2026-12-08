@@ -14,12 +14,12 @@
   </p>
 
   <p>
-    <a href="https://github.com/dsh-plugin-lab/dsh-imagegen/actions/workflows/ci.yml"><img src="https://github.com/dsh-plugin-lab/dsh-imagegen/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/dsh-plugin-lab/dsh-chatgpt2api-imagegen/actions/workflows/ci.yml"><img src="https://github.com/dsh-plugin-lab/dsh-chatgpt2api-imagegen/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat" alt="MIT license"></a>
   </p>
 
   <p>
-    Changes per version → <a href="https://github.com/dsh-plugin-lab/dsh-imagegen/releases">Releases</a> (one per npm version)
+    Changes per version → <a href="https://github.com/dsh-plugin-lab/dsh-chatgpt2api-imagegen/releases">Releases</a> (one per npm version)
   </p>
 </div>
 
