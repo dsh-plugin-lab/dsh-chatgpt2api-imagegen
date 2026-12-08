@@ -18,6 +18,9 @@
 | `2026-12-06-text-inventory-input.md` | 依据 | 模型可见文字的逐项清点 |
 | `2026-12-06-naming-and-icon.md` | 决策 | 工具名加 `imagegen_` 前缀、四处文件重命名、图标选定 |
 | `2026-12-06-bundling-upstream.md` | 依据 | 上游随包携带的可行性：硬阻碍是 OAuth 登录无法自动化 |
+| `2026-12-06-live-probe.md` | 依据 | 插件实测记录 |
+| `2026-12-08-migration-completion.md` | 依据 | 迁移完成记录：映射表、实施顺序、建仓清单 |
+| `2026-12-08-text-contract.md` | 依据 | 文字合同：工具 description 与 locale 文案 |
 
 ## 去哪查
 

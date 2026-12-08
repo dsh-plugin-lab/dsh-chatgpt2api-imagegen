@@ -28,15 +28,16 @@
 
 ## 验证快照
 
-设计阶段，尚无 CI。实施后换成 Actions 徽章（自更新来源，不抄数字）。
+- 测试：54 项全部通过（`pnpm run test`）
+- 设计阶段，尚无 CI。实施后换成 Actions 徽章（自更新来源，不抄数字）。
 
 ## 待办
 
-- [ ] 平移 `imagegen-mcp/src/*.mjs` → `src/core/*.ts`，保留可用的 selftest
-- [ ] `upstream` 支持外部 `AbortSignal`（用 `AbortSignal.any` 合并 timeout）
-- [ ] `job` 接受注入闸门 + 进度回调 + 增量落盘
-- [ ] 插件骨架跑通（Host-only）
-- [ ] 后台作业接入 `ctx.jobs`
+- [x] ~~平移 `imagegen-mcp/src/*.mjs` → `src/core/*.ts`~~ — 已完成，见 [迁移完成记录](.agents/notes/2026-12-08-migration-completion.md)
+- [x] ~~`upstream` 支持外部 `AbortSignal`~~ — 已完成
+- [x] ~~`job` 接受注入闸门 + 进度回调 + 增量落盘~~ — 已完成
+- [x] ~~插件骨架跑通（Host-only）~~ — 已完成
+- [x] ~~后台作业接入 `ctx.jobs`~~ — 已完成
 - [x] ~~图片回传接入 `ctx.attachments`~~ -- 已放弃。宿主 `image-card-model.ts` 只对 `read_image` 工具渲染图片画廊，其它工具的 `ImageBlock` 走通用卡片，链路不通。
 - [x] ~~实测 `maxImagesPerMessage`，定 `ImageBlock` 张数上限~~ -- 随上条一并放弃。
 
@@ -57,9 +58,11 @@
 | 文档 | 内容 |
 | --- | --- |
 | [README.md](README.md) | 对外门面：能力、安装、配置 |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 唯一权威设计：分层、参数、文字、状态、迁移、风险 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 不变设计：依赖规则、参数契约、文字分工、状态生命周期、风险 |
 | [docs/PUBLISHING.md](docs/PUBLISHING.md) | 发布前提与验证步骤 |
-| [.agents/notes/](.agents/notes/) | 决策与依据；含命名决策、被推翻的中间结论、上游证据链 |
+| [test/README.md](test/README.md) | 测试覆盖范围、运行方式、变更影响路由 |
+| [src/core/README.md](src/core/README.md) | core 层文件索引、依赖方向、变更影响路由 |
+| [.agents/notes/](.agents/notes/) | 决策与依据；含命名决策、迁移完成记录、文字合同、上游证据链 |
 
 **本仓不建**：`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`SUPPORT.md`、
 `PULL_REQUEST_TEMPLATE.md`、`.github/ISSUE_TEMPLATE/*`、`.github/release-drafter.yml`。

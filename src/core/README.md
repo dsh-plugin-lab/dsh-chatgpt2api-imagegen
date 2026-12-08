@@ -11,7 +11,7 @@
 | `storage.ts` | 落盘、路径解析、魔数识别、参考图编码 | `extFromBuffer` `imageSize` `countGifFrames` `sanitizeName` `resolveOutput` `writeUnique` `saveResultItems` `toImageReference` `referenceHash` `sha256Of` | `jobs.ts` |
 | `report.ts` | Markdown 报告排版 | `formatReport` | `jobs.ts` 的调用方、`tools/job-definition.ts` |
 | `jobs.ts` | 任务归一化、路由、并发池 | `runJobs` `BatchResult` `JobResult` `NormalizedJob` `RunJobsOptions` | `tools/create-images.ts`、`tools/job-definition.ts` |
-| `upstream.ts` | SSE 解析、HTTP 重试、模型探测 | `callUpstream` `probeModels` `describeHttpError` `CallUpstreamOptions` | `jobs.ts` |
+| `upstream.ts` | SSE 解析、HTTP 重试 | `callUpstream` `describeHttpError` `CallUpstreamOptions` | `jobs.ts` |
 
 ## 依赖方向
 
