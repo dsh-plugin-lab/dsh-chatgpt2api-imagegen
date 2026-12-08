@@ -3,7 +3,7 @@
 ## 前置条件
 
 1. **npm Trusted Publisher**：必须在 npm 后台配置 Trusted Publisher，绑定 GitHub Actions 的 OIDC
-2. **GitHub Environment**：必须在仓库 Settings > Environments 创建 `npm-publish` 环境
+2. **GitHub Environment**：必须在仓库 Settings > Environments 创建 `release` 环境
 3. **所有 CI 检查通过**：`pnpm run check` 必须全绿
 
 ## 发布步骤
@@ -62,7 +62,7 @@ Tag 推送后，GitHub Actions 会自动触发 `.github/workflows/release.yml`�
 
 ```bash
 # 等待几分钟后，验证 npm 上的版本
-npm view dsh-imagegen version
+npm view dsh-chatgpt2api-imagegen version
 
 # 应该显示刚发布的版本号
 ```
@@ -71,11 +71,11 @@ npm view dsh-imagegen version
 
 ### Q: 发布失败，npm 报 404
 
-**原因**：Trusted Publisher 配置不匹配，或 GitHub Environment 名称不是 `npm-publish`。
+**原因**：Trusted Publisher 配置不匹配，或 GitHub Environment 名称不是 `release`。
 
 **解决**：
 1. 检查 npm 后台的 Trusted Publisher 配置，确认 Organization 和 Repository 名称正确
-2. 检查 `.github/workflows/release.yml` 的 `environment: npm-publish` 是否与 GitHub Environment 名称一致
+2. 检查 `.github/workflows/release.yml` 的 `environment: release` 是否与 GitHub Environment 名称一致
 
 ### Q: 发布成功，但 `npm view` 看不到新版本
 
@@ -85,7 +85,7 @@ npm view dsh-imagegen version
 
 ```bash
 npm cache clean --force
-npm view dsh-imagegen version
+npm view dsh-chatgpt2api-imagegen version
 ```
 
 ### Q: `check:release` 失败

@@ -1,4 +1,4 @@
-// dsh-imagegen 插件入口。
+// dsh-chatgpt2api-imagegen 插件入口。
 //
 // 职责：
 // - 导出 apply(ctx, config) 注册工具

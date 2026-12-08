@@ -1,4 +1,4 @@
-# dsh-imagegen 架构说明
+# dsh-chatgpt2api-imagegen 架构说明
 
 > 实施已完成。本文是**唯一权威**设计文档；收敛过程与已否决方案见
 > [.agents/notes/](../.agents/notes/)。

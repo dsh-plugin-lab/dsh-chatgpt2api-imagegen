@@ -1,4 +1,4 @@
-# dsh-imagegen — 维护索引
+# dsh-chatgpt2api-imagegen — 维护索引
 
 ## 全局规则
 

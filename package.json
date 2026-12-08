@@ -1,5 +1,5 @@
 {
-  "name": "dsh-imagegen",
+  "name": "dsh-chatgpt2api-imagegen",
   "version": "0.1.0",
   "description": "Image generation and editing for DeepSeek Harness, with background jobs and model-visible outputs.",
   "keywords": [

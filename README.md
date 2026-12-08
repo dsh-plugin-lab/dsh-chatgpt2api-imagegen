@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="icon.svg" alt="dsh-imagegen" width="80" height="80">
+  <img src="icon.svg" alt="dsh-chatgpt2api-imagegen" width="80" height="80">
 </p>
 
-<h1 align="center">dsh-imagegen</h1>
+<h1 align="center">dsh-chatgpt2api-imagegen</h1>
 
 <div align="center">
   <p><strong>Image generation and editing for the model, with background jobs and model-visible outputs.</strong></p>
@@ -50,7 +50,7 @@ Three capabilities that the MCP transport cannot provide:
 ## Install
 
 ```shell
-dsh plugin --profile <profile> add dsh-imagegen
+dsh plugin --profile <profile> add dsh-chatgpt2api-imagegen
 ```
 
 ## Compatibility

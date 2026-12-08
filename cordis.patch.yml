@@ -11,5 +11,5 @@
 # row cannot be deleted from the composed config, so every startup warns you to remove it by hand.
 # Secrets belong in the plugin's configuration card, or in an environment variable.
 - insert:
-    - id: 'dsh-imagegen'
-      name: 'dsh-imagegen'
+    - id: 'dsh-chatgpt2api-imagegen'
+      name: 'dsh-chatgpt2api-imagegen'
