@@ -1,6 +1,6 @@
 {
   "name": "dsh-chatgpt2api-imagegen",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Image generation and editing for DeepSeek Harness, with background jobs and model-visible outputs.",
   "keywords": [
     "dsh",
@@ -47,7 +47,7 @@
   ],
   "engines": {
     "node": ">=20",
-    "dsh": "^0.2.3-alpha.4 || ^0.3.0-rc.1"
+    "dsh": "^0.2.3-alpha.4 || ^0.3.0-rc.1 || ^0.4.0-alpha.1"
   },
   "dsh": {
     "bundle": {
@@ -67,20 +67,20 @@
     "check": "pnpm run typecheck && pnpm run build && pnpm run test && pnpm run lint && pnpm run format:check && pnpm run check:deps && pnpm run check:release"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.0-alpha.3",
-    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.4 || ^0.3.0-rc.1",
-    "@deepseek-ai/dsh-jobs": "^0.2.3-alpha.4 || ^0.3.0-rc.1",
-    "@deepseek-ai/dsh-home-paths": "^0.2.3-alpha.4 || ^0.3.0-rc.1",
-    "@deepseek-ai/dsh-credentials": "^0.2.3-alpha.4 || ^0.3.0-rc.1",
-    "@deepseek-ai/schemastery": "^3.19.0"
+    "@deepseek-ai/cordis": "~4.2.0-alpha.3 || ~4.2.2-alpha.3",
+    "@deepseek-ai/dsh-credentials": "^0.2.3-alpha.4 || ^0.3.0-rc.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-home-paths": "^0.2.3-alpha.4 || ^0.3.0-rc.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-jobs": "^0.2.3-alpha.4 || ^0.3.0-rc.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.4 || ^0.3.0-rc.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/schemastery": "^3.19.0 || ~3.20.2-alpha.3"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "~4.2.0-alpha.3",
-    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.4 || ^0.3.0-rc.1",
-    "@deepseek-ai/dsh-jobs": "^0.2.3-alpha.4 || ^0.3.0-rc.1",
-    "@deepseek-ai/dsh-home-paths": "^0.2.3-alpha.4 || ^0.3.0-rc.1",
-    "@deepseek-ai/dsh-credentials": "^0.2.3-alpha.4 || ^0.3.0-rc.1",
-    "@deepseek-ai/schemastery": "^3.19.0",
+    "@deepseek-ai/cordis": "~4.2.2-alpha.3",
+    "@deepseek-ai/dsh-credentials": "^0.2.3-alpha.4 || ^0.3.0-rc.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-home-paths": "^0.2.3-alpha.4 || ^0.3.0-rc.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-jobs": "^0.2.3-alpha.4 || ^0.3.0-rc.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.4 || ^0.3.0-rc.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/schemastery": "~3.20.2-alpha.3",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.0",
     "eslint": "^10.11.0",

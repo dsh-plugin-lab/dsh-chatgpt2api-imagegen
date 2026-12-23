@@ -55,7 +55,7 @@ dsh plugin --profile <profile> add dsh-chatgpt2api-imagegen
 
 ## Compatibility
 
-Requires DSH `^0.2.3-alpha.4 || ^0.3.0-rc.1`. The `engines.dsh` field decides compatibility by itself; the
+Requires DSH `^0.2.3-alpha.4 || ^0.3.0-rc.1 || ^0.4.0-alpha.1`. The `engines.dsh` field decides compatibility by itself; the
 `@deepseek-ai/dsh*` peer ranges are ignored while it is present.
 
 The upstream is [chatgpt2api](https://github.com/zlZayn/chatgpt2api-go) `>= 2.2`. Two facts about it

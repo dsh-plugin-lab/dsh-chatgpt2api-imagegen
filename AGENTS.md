@@ -12,7 +12,7 @@
 - `pnpm run check` — 提交前跑这个（typecheck + build + test + lint + format + check:deps + check:release）
 - `pnpm run test` — vitest，离线可跑，不联网不需要密钥
 - `pnpm run check:deps` — 校验 `src/core/` 没有 import 任何 `@deepseek-ai/*`
-- `pnpm run check:release` — 发布态不变量（`files`、图标、locale、`engines.dsh`）
+- `pnpm run check:release` — 发布态不变量（`files`、图标、locale、`engines.dsh` 非空且给出下限；不判承诺线覆盖）
 
 检查选择：改源码 → `pnpm run check`；改文档 → 链接校验；改 `package.json` → 全套。
 
@@ -28,8 +28,8 @@
 
 ## 验证快照
 
-- 测试：54 项全部通过（`pnpm run test`）
-- 设计阶段，尚无 CI。实施后换成 Actions 徽章（自更新来源，不抄数字）。
+- 测试结果以 `pnpm run test` 输出为准。
+- CI 见 [.github/workflows/ci.yml](.github/workflows/ci.yml)（Actions 徽章见 README）。
 
 ## 待办
 
@@ -43,9 +43,9 @@
 
 ## 活跃坑
 
-- **`engines.dsh` 必须带 prerelease 后缀**：运行版本 `0.2.3-alpha.4`，写 `^0.2.3` 会拒绝匹配而装不上。
+- **`engines.dsh` 必须带 prerelease 后缀**：prerelease 只有显式写进区间才会匹配（如 `^0.3.0` 拒绝 `0.3.0-rc.1`）；现行区间以 `package.json` 的 `engines.dsh` 为准。
 - **`ctx.jobs` 的 `JobKindMap` 用声明合并扩展**：类型从 `@deepseek-ai/dsh-jobs/view` 取，不是主入口。
-- **`cordis` 实际是 `4.2.0-alpha.3`**：写 `^4.1.0` 不匹配 prerelease。
+- **`cordis` 的 prerelease 要写进区间**：`^4.1.0` 不匹配 prerelease；peer 声明旧族与新族的并集，dev 钉到本仓验证的那条线。现行区间以 `package.json` 为准。
 - **参考图 ≤2 张**：上游 `prepareMaxUploadIDs = 2`，第 3 张会让 prepare 返回 422。
 - **`n` 上限 4**：上游 Go 代码字面量（三处硬限），不在配置文件，无法动态获取。
 - **比例只有 5 档**：1:1 / 4:3 / 3:4 / 16:9 / 9:16；`3:2` / `2:3` 会被就近匹配成别的比例。
