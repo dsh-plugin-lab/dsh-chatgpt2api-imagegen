@@ -2,14 +2,14 @@
 
 ## 覆盖范围
 
-| 文件 | 测试数 | 覆盖内容 |
-|---|---|---|
-| `size.test.ts` | 11 | 尺寸比例归一化 |
-| `storage.test.ts` | 21 | 路径解析、魔数识别、参考图编码 |
-| `report.test.ts` | 10 | Markdown 报告排版（含闸门标注） |
-| `create-images.test.ts` | 12 | 参数校验与 render 路径处理 |
+| 文件 | 覆盖内容 |
+|---|---|
+| `size.test.ts` | 尺寸比例归一化 |
+| `storage.test.ts` | 路径解析、魔数识别、参考图编码 |
+| `report.test.ts` | Markdown 报告排版（含闸门标注） |
+| `create-images.test.ts` | 参数校验与 render 路径处理 |
 
-总计 54 项测试，全部离线可跑，不联网、不需要密钥。
+全部离线可跑，不联网、不需要密钥。
 
 ## 运行方式
 

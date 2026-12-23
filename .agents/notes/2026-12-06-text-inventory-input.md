@@ -2,6 +2,8 @@
 
 状态：已归档——结论并入 [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) 第四节。
 
+> 历史输入，已被终稿取代（文字合同见 [2026-12-08-text-contract.md](2026-12-08-text-contract.md)）。
+
 > 注意：本文写于图片回传功能放弃之前。文中关于 `ImageBlock` 自动渲染、`tool.call.images` slot 的描述已不再反映当前实现。图片回传已放弃，原因：宿主只对 `read_image` 工具渲染图片画廊。当前输出形态为纯文本（路径 + Markdown 引用）。
 
 ## 本文的用途

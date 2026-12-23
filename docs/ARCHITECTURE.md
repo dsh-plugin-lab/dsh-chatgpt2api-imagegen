@@ -222,7 +222,7 @@ interface CreateImagesOutput {
 | 热重载时作业跑一半 | 报告丢失，文件保留 | `ctx.effect` 清理 abort 在途；`ctx.jobs` 的 `disposeAll` 处理记录 |
 | 闸门泄漏 | 吞吐静默下降，**不报错** | `callUpstreamLimited` 的 `finally` 保证 `release()`；`state.dispose()` 兜底 |
 | 闸门饥饿 | 其他 agent 等闸门 | 预期行为；可观测（`job_list`），不引入第二层配额 |
-| `engines.dsh` 不匹配 | 装不上 | 必须带 prerelease 后缀，与运行版本对齐；`^0.2.3` 会拒绝 prerelease |
+| `engines.dsh` 不匹配 | 装不上 | 必须带 prerelease 后缀，与运行版本对齐；`^0.2.3` 会拒绝 prerelease；现行区间见 `package.json` 的 `engines.dsh` |
 | `n > 4` 到 execute 才报 | 模型多一次往返 | 描述写明范围；execute 拦在上游调用之前，不触上游 |
 
 ---
