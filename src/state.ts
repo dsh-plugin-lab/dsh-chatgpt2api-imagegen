@@ -23,26 +23,31 @@ export interface CreateStateOptions {
 }
 
 export function createState({ maxConcurrency }: CreateStateOptions): State {
+  const limit = Number.isFinite(maxConcurrency) ? Math.max(1, Math.floor(maxConcurrency)) : 1;
   let inFlight = 0;
-  const waiting: Array<() => void> = [];
+  let disposed = false;
+  const waiting: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
   const abortControllers = new Map<string, AbortController>();
 
   const gate: Gate = {
     async acquire(): Promise<void> {
-      if (inFlight < maxConcurrency) {
+      if (disposed) throw new Error('state disposed');
+      if (inFlight < limit) {
         inFlight += 1;
         return;
       }
-      return new Promise<void>((resolve) => waiting.push(resolve));
+      return new Promise<void>((resolve, reject) => waiting.push({ resolve, reject }));
     },
     release(): void {
+      // 已 dispose 的旧一代不再转交名额，也不再改动计数。
+      if (disposed) return;
       const next = waiting.shift();
       if (next) {
         // 名额直接转交，inFlight 不变。
-        next();
+        next.resolve();
         return;
       }
-      inFlight -= 1;
+      if (inFlight > 0) inFlight -= 1;
     },
   };
 
@@ -50,16 +55,17 @@ export function createState({ maxConcurrency }: CreateStateOptions): State {
     gate,
     abortControllers,
     dispose(): void {
-      // 取消所有在途请求，再释放等待者 —— 顺序反了会让等待者被唤醒后
-      // 立刻又去抢一个已经作废的名额。
+      // 先作废闸门并取消所有在途请求，再拒绝等待者 —— 让排队的调用立刻失败，
+      // 而不是被唤醒后再去抢一个已经作废的名额。
+      disposed = true;
       for (const [, controller] of abortControllers) {
         controller.abort('state disposed');
       }
       abortControllers.clear();
 
-      // 释放所有等待者，避免 HMR 后悬空 Promise。
-      for (const resolve of waiting) resolve();
-      waiting.length = 0;
+      // 拒绝所有等待者，避免 HMR 后悬空 Promise 或继续发请求。
+      const pending = waiting.splice(0);
+      for (const waiter of pending) waiter.reject(new Error('state disposed'));
       inFlight = 0;
     },
   };

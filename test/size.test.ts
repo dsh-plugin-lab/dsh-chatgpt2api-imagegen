@@ -17,10 +17,11 @@ describe('resolveSize', () => {
     expect(result.note).toBe('');
   });
 
-  it('显式非方形尺寸给出警告', () => {
+  it('显式非方形尺寸提示只换算比例', () => {
     const result = resolveSize({ size: '1024x1536' });
     expect(result.size).toBe('1024x1536');
-    expect(result.note).toContain('非方形');
+    expect(result.note).toContain('最接近的 5 档比例');
+    expect(result.note).toContain('不会变形');
   });
 
   it('auto 尺寸视为未指定', () => {
@@ -34,7 +35,7 @@ describe('resolveSize', () => {
     expect(result.ratio).toBe('1:1');
   });
 
-  it('resolution 决定方形像素', () => {
+  it('resolution 映射为方形 size 提示', () => {
     expect(resolveSize({ resolution: '1k' }).size).toBe('1024x1024');
     expect(resolveSize({ resolution: '2k' }).size).toBe('2048x2048');
     expect(resolveSize({ resolution: '4k' }).size).toBe('3840x3840');
@@ -55,7 +56,7 @@ describe('resolveSize', () => {
   it('非方形加 resolution 时提示 resolution 被忽略', () => {
     const result = resolveSize({ ratio: '16:9', resolution: '2k' });
     expect(result.ratio).toBe('16:9');
-    expect(result.note).toContain('只对方形生效');
+    expect(result.note).toContain('不作用于非方形');
   });
 });
 

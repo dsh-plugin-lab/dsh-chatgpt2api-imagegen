@@ -41,7 +41,7 @@ export function resolveSize({
     };
   }
 
-  // 显式像素优先：只有用户点名像素时才会走到这里。
+  // 显式 size 优先：只有用户点名尺寸时才会走到这里（web 通道上游只把它换算成最近比例；codex 通道原样下发）。
   const explicit = String(size ?? '').trim();
   if (explicit && explicit.toLowerCase() !== 'auto') {
     return {
@@ -49,17 +49,18 @@ export function resolveSize({
       ratio: '',
       note: isSquare(explicit)
         ? ''
-        : `显式尺寸 ${explicit} 非方形：服务端只取它的比例，实际像素由上游决定；要精确构图建议用 ratio。`,
+        : `显式尺寸 ${explicit} 非方形：web 通道只把它换算成最接近的 5 档比例（不保证像素、不会变形）；要指定比例建议直接用 ratio。`,
     };
   }
 
   const wanted = String(ratio ?? '').trim();
   const resolution_ = level(resolution);
 
-  // 方形：resolution 决定像素；不给 resolution 也不给像素，仍要声明 1:1，否则上游随机选画幅。
+  // 方形：仍要声明 1:1，否则上游随机选画幅。web 通道里 resolution 只映射成 size 提示，
+  // 上游只取比例，实际像素由上游决定；codex 通道原样下发 size。
   if (!wanted || wanted === '1:1') {
     if (resolution_ && !(resolution_ in SQUARE_SIZES)) {
-      return { size: '', ratio: '1:1', note: `未知 resolution=${resolution}，已按 1:1 出图。` };
+      return { size: '', ratio: '1:1', note: `未知 resolution=${resolution}，已按 1:1 声明画幅。` };
     }
     return {
       size: resolution_ ? (SQUARE_SIZES[resolution_] ?? '') : '',
@@ -72,7 +73,9 @@ export function resolveSize({
   return {
     size: '',
     ratio: wanted,
-    note: resolution_ ? `${wanted} 由服务端按比例出图，${resolution_} 只对方形生效，已忽略。` : '',
+    note: resolution_
+      ? `${wanted} 在 web 通道按比例出图，${resolution_} 不作用于非方形，已忽略。`
+      : '',
   };
 }
 

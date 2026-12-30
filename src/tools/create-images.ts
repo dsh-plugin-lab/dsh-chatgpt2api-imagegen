@@ -22,6 +22,7 @@ import {
   IMAGE_SIZES,
   DEFAULT_CONCURRENCY,
   MAX_CONCURRENCY,
+  MAX_IMAGES,
   MAX_JOBS,
 } from '../core/config.js';
 import { buildImageJobSpec } from './job-definition.js';
@@ -116,7 +117,7 @@ export function createImagesTool(deps: ToolDeps): ToolDefinition {
     description: `生成或修改图片，支持文生图与图生图，多任务自动并发，网关错误自动重试。
 任务带 images 走图生图（第一张参考图是被改的主体），不带走文生图。返回可直接粘贴的 Markdown 图片引用。
 参数或排版不确定先调 imagegen_info。
-size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数必须写进 prompt，尺寸由上游决定；n 最多 4，images 建议 ≤2 张。
+像素由上游决定：web 通道 size 只换算比例、resolution 不改像素（codex 通道反过来用 size、忽略 ratio）；横竖版用 ratio；animated 的帧数必须写进 prompt，尺寸由上游决定；n 最多 4，参考图最多 ${MAX_IMAGES} 张（建议 ≤2 张大图并降并发，编码前按请求体上限逐张校验）。
 写动作：落盘到 output 目录，同名自动加 -2 不覆盖。单次调用 50 秒到 6 分钟；任务多时先置 background 转后台作业。`,
 
     parameters: {
@@ -135,8 +136,7 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
             },
             images: {
               type: 'array',
-              description:
-                '参考图路径，最多 2 张。给了走图生图，不给走文生图。多图时第一张是被改的主体',
+              description: `参考图路径（建议绝对路径，或 http(s)/data: URL；相对路径按宿主 cwd 解析）。给了走图生图，不给走文生图。多图时第一张是被改的主体；最多 ${MAX_IMAGES} 张，编码前按 maxRequestBytes 逐张预算校验，大图建议 ≤2 张并降并发`,
               items: { type: 'string' },
             },
             output: {
@@ -156,17 +156,20 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
             ratio: {
               type: 'string',
               enum: RATIOS,
-              description: '画面比例，默认 1:1。横竖版用它，不要用 size',
+              description:
+                '画面比例（5 档），默认 1:1。web 通道生效，codex 通道忽略它。横竖版用它，不要用 size',
             },
             resolution: {
               type: 'string',
               enum: RESOLUTIONS,
-              description: '清晰度档，只对方形生效',
+              description:
+                '历史参数：web 通道不改像素（上游只按比例出图），方形时保持 1:1；codex 通道会下发对应 size',
             },
             size: {
               type: 'string',
               enum: IMAGE_SIZES,
-              description: '精确像素。只有用户点名像素时用，非方形会变形',
+              description:
+                'web 通道只换算画面比例（就近匹配 5 档），不保证精确像素、不会变形；codex 通道原样下发给上游；选比例优先用 ratio',
             },
             model: {
               type: 'string',
@@ -234,8 +237,11 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
         if (job.n !== undefined && (job.n < 1 || job.n > 4)) {
           return reject(deps, `jobs[${i}].n 必须在 1-4 之间，当前 ${job.n}。`);
         }
-        if (job.images && job.images.length > 2) {
-          return reject(deps, `jobs[${i}].images 最多 2 张，当前 ${job.images.length} 张。`);
+        if (job.images && job.images.length > MAX_IMAGES) {
+          return reject(
+            deps,
+            `jobs[${i}].images 最多 ${MAX_IMAGES} 张，当前 ${job.images.length} 张。`,
+          );
         }
       }
 
@@ -249,7 +255,7 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
       if (!apiKey) {
         return reject(
           deps,
-          '缺少 API Key：凭据库里没有 CHATGPT2API_API_KEY，环境变量也没有。' +
+          `缺少 API Key：凭据库里没有 ${deps.apiKeyRef}，环境变量也没有。` +
             '请在插件配置里填 apiKeyRef 对应的凭据，或设置该环境变量。',
         );
       }
@@ -261,10 +267,12 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
         maxReferenceBytes: deps.maxReferenceBytes,
         upstream: {
           apiKey,
+          apiKeyRef: deps.apiKeyRef,
           baseUrl: deps.baseUrl,
           timeoutMs: deps.timeoutMs,
           maxRetries: deps.maxRetries,
           retryBaseMs: deps.retryBaseMs,
+          maxRequestBytes: deps.maxRequestBytes,
         },
         concurrency,
         // 真正的进程级闸门：多 agent 并发调用时共享在途配额。
@@ -274,15 +282,16 @@ size 只取比例不保证精确像素，横竖版用 ratio；animated 的帧数
 
       // —— 后台模式：交给 ctx.jobs，立刻返回 jobId ——
       if (args.background === true) {
-        if (!deps.jobs) {
-          // 宿主没挂 jobs 服务时降级为同步执行，不假装成功。
+        const jobs = deps.getJobs?.();
+        if (!jobs) {
+          // 宿主没挂 jobs 服务时不假装成功。
           return reject(
             deps,
             '宿主没有挂载 jobs 服务，无法转后台；请去掉 background 参数同步执行。',
           );
         }
 
-        const jobId = deps.jobs.start(
+        const jobId = jobs.start(
           buildImageJobSpec(
             { ...runOptions, ...(exec.signal ? { signal: exec.signal } : {}) },
             {

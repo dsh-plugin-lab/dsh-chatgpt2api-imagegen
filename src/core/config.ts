@@ -12,21 +12,21 @@ export const IMAGE_MODELS = ['auto'];
 
 /**
  * 比例枚举。上游只支持 5 档，未列入的按对数距离就近匹配。
- * 证据：`internal/handler/ai.go:488-497`
+ * 证据：`internal/service/ai.go:488-497`
  */
 export const RATIOS = ['1:1', '4:3', '3:4', '16:9', '9:16'];
 
-/** 分辨率档，只对方形生效。 */
+/** 分辨率档（历史参数）：web 通道上游只按比例出图，不改变实际像素；codex 通道原样下发 size。 */
 export const RESOLUTIONS = ['1k', '2k', '4k'];
 
-/** 分辨率到像素的映射。 */
+/** 分辨率到 size 字符串的映射（只声明方形意图；web 通道上游只取比例、不保证像素；codex 通道原样下发 size）。 */
 export const SQUARE_SIZES: Record<string, string> = {
   '1k': '1024x1024',
   '2k': '2048x2048',
   '4k': '3840x3840',
 };
 
-/** 精确像素白名单。服务端只取比例，不保证精确像素。 */
+/** size 白名单。web 通道服务端只按它换算比例（就近 5 档），不保证精确像素，也不会变形；codex 通道原样下发 size、忽略 ratio。 */
 export const IMAGE_SIZES = [
   'auto',
   '1024x1024',
@@ -86,6 +86,9 @@ export const MAX_CONCURRENCY = 6;
 
 /** 一次工具调用里最多几个任务。 */
 export const MAX_JOBS = 8;
+
+/** 单个任务允许的参考图张数上限（插件安全边界，非上游限制；上游 2.2.0 无张数硬限）。 */
+export const MAX_IMAGES = 16;
 
 /**
  * 并发闸门接口。

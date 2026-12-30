@@ -38,6 +38,7 @@ export interface InfoOutput {
     maxGlobalConcurrency: number;
     maxRetries: number;
     maxReferenceBytes: number;
+    maxRequestBytes: number;
   };
   ratios: string[];
   resolutions: string[];
@@ -87,6 +88,9 @@ export function infoTool(deps: ToolDeps): ToolDefinition {
         lines.push(`maxGlobalConcurrency ${value.limits.maxGlobalConcurrency}`);
         lines.push(`maxRetries          ${value.limits.maxRetries}`);
         lines.push(`maxReferenceBytes   ${value.limits.maxReferenceBytes}`);
+        lines.push(
+          `maxRequestBytes     ${value.limits.maxRequestBytes}  (默认 48MiB，低于上游 50MB 请求体硬限)`,
+        );
         lines.push('');
 
         lines.push('== 比例 ==');
@@ -154,6 +158,7 @@ export function infoTool(deps: ToolDeps): ToolDefinition {
           maxGlobalConcurrency: deps.maxConcurrency,
           maxRetries: deps.maxRetries,
           maxReferenceBytes: deps.maxReferenceBytes,
+          maxRequestBytes: deps.maxRequestBytes,
         },
         ratios: RATIOS,
         resolutions: RESOLUTIONS,

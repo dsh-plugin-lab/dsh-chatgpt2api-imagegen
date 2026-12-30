@@ -3,7 +3,7 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { IMAGE_MIME_BY_EXT } from './config.js';
 
@@ -157,7 +157,8 @@ export function resolveOutput({ output, outputRoot }: ResolveOutputOptions): {
 
   if (!absolute) {
     const rel = relative(outputRoot, target);
-    if (rel.startsWith('..') || isAbsolute(rel)) {
+    // 精确判越界：`..rabbit` 这类以两个点开头的合法名字不能误杀。
+    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
       throw new Error(`output 不能爬出输出目录：${raw}`);
     }
   }
@@ -316,21 +317,41 @@ export async function saveResultItems(
 
 export interface ToImageReferenceOptions {
   maxReferenceBytes: number;
+  /**
+   * 编码进请求体后的剩余字节预算（含 data URL 前缀与 JSON 引号）。
+   * 给定时先按 stat / 字符串长度检查，超限立即抛错、不调用 readFile。
+   */
+  maxEncodedBytes?: number;
 }
 
-/** 本地文件转 data: URL。http(s) 与 data: 原样透传。 */
+const fmtMiB = (bytes: number): string => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+
+/** 本地文件转 data: URL（相对路径按宿主 cwd 解析）。http(s) 与 data: 原样透传。 */
 export async function toImageReference(
   value: string,
-  { maxReferenceBytes }: ToImageReferenceOptions,
+  { maxReferenceBytes, maxEncodedBytes }: ToImageReferenceOptions,
 ): Promise<string> {
   const ref = String(value ?? '').trim();
   if (!ref) throw new Error('参考图路径为空。');
-  if (/^(data:|https?:\/\/)/i.test(ref)) return ref;
+  if (/^(data:|https?:\/\/)/i.test(ref)) {
+    if (maxEncodedBytes !== undefined) {
+      const encoded = Buffer.byteLength(ref, 'utf8');
+      if (encoded > maxEncodedBytes) {
+        throw new Error(
+          `参考图引用编码后 ${fmtMiB(encoded)} 超过剩余请求体预算 ${fmtMiB(maxEncodedBytes)}（maxRequestBytes），请减少参考图数量或先压缩图片`,
+        );
+      }
+    }
+    return ref;
+  }
 
   const filePath = resolve(ref);
 
   const info = await stat(filePath).catch(() => null);
-  if (!info) throw new Error(`读不到参考图：${ref}。请传存在的绝对路径，或 http(s) / data: URL。`);
+  if (!info)
+    throw new Error(
+      `读不到参考图：${ref}。请传存在的绝对路径，或 http(s) / data: URL（相对路径按宿主 cwd 解析）。`,
+    );
   if (!info.isFile()) throw new Error(`参考图不是文件：${filePath}`);
   if (info.size === 0) throw new Error(`参考图是空文件：${filePath}`);
 
@@ -344,14 +365,23 @@ export async function toImageReference(
 
   if (info.size > maxReferenceBytes) {
     throw new Error(
-      `参考图 ${(info.size / 1024 / 1024).toFixed(1)} MB 超过 ${
-        maxReferenceBytes / 1024 / 1024
-      }MB 上限，请先压缩：${filePath}`,
+      `参考图 ${fmtMiB(info.size)} 超过 ${fmtMiB(maxReferenceBytes)} 上限，请先压缩：${filePath}`,
     );
   }
 
+  // base64 编码后长度可精确预估（4 * ceil(n / 3) + data URL 前缀）；超预算就不 readFile。
+  const prefix = `data:${mime};base64,`;
+  if (maxEncodedBytes !== undefined) {
+    const encodedBytes = prefix.length + Math.ceil(info.size / 3) * 4;
+    if (encodedBytes > maxEncodedBytes) {
+      throw new Error(
+        `参考图 ${fmtMiB(info.size)} 编码后约 ${fmtMiB(encodedBytes)}，超过剩余请求体预算 ${fmtMiB(maxEncodedBytes)}（maxRequestBytes），请减少参考图数量或先压缩图片：${filePath}`,
+      );
+    }
+  }
+
   const data = await readFile(filePath);
-  return `data:${mime};base64,${data.toString('base64')}`;
+  return `${prefix}${data.toString('base64')}`;
 }
 
 /** 取出 data: URL 里的原始字节哈希，用于识别上游原样回传的参考图。 */

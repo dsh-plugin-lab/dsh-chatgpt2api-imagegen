@@ -9,7 +9,7 @@
 
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-tools';
-import type {} from '@deepseek-ai/dsh-jobs';
+import type { JobRegistry } from '@deepseek-ai/dsh-jobs';
 import { readFileSync } from 'node:fs';
 import {
   credentialRef,
@@ -56,6 +56,7 @@ export interface Config {
   maxRetries?: number;
   retryBaseMs?: number;
   maxReferenceBytes?: number;
+  maxRequestBytes?: number;
 }
 
 export const Config = z.object({
@@ -63,11 +64,20 @@ export const Config = z.object({
   apiKeyRef: z.string().default('CHATGPT2API_API_KEY'),
   baseUrl: z.string().default('http://127.0.0.1:3000/v1'),
   outputRoot: z.string().default(dshPath('data', 'imagegen', 'output')),
-  maxGlobalConcurrency: z.number().default(4),
-  timeoutMs: z.number().default(600_000),
-  maxRetries: z.number().default(2),
-  retryBaseMs: z.number().default(5_000),
-  maxReferenceBytes: z.number().default(30 * 1024 * 1024),
+  maxGlobalConcurrency: z.number().step(1).min(1).default(4),
+  timeoutMs: z.number().step(1).min(1_000).default(600_000),
+  maxRetries: z.number().step(1).min(0).default(2),
+  retryBaseMs: z.number().step(1).min(0).default(5_000),
+  maxReferenceBytes: z
+    .number()
+    .step(1)
+    .min(1)
+    .default(30 * 1024 * 1024),
+  maxRequestBytes: z
+    .number()
+    .step(1)
+    .min(1)
+    .default(48 * 1024 * 1024),
 });
 
 /** 凭据服务在本模块用到的最小面。 */
@@ -106,7 +116,7 @@ export function apply(ctx: Context, config: Config): void {
       const ref = brand(reference);
       if (ref) {
         const resolved = await credentialFace.resolve(ref);
-        if (resolved?.value?.trim()) return resolved.value;
+        if (resolved?.value?.trim()) return resolved.value.trim();
       }
     }
 
@@ -115,10 +125,10 @@ export function apply(ctx: Context, config: Config): void {
   };
 
   /**
-   * 可选的宿主服务。ctx.inject 的回调在服务就绪时才跑，
-   * 那时 ctx.effect 可能已经建好了 deps，所以用 holder 中转而不是直接改 deps。
+   * 可选的宿主服务。ctx.inject 的子 fiber 先 await 一个微任务才跑回调，
+   * 那时 ctx.effect 已经同步建好了 deps——所以这里只存值，deps 通过 getter 读。
    */
-  const services: Pick<ToolDeps, 'jobs'> = {};
+  let jobService: JobRegistry | undefined;
 
   // 接入凭据服务。可选依赖：缺席时工具照常注册，调用时返回「未配置」。
   ctx.inject(['credentials'], (credCtx) => {
@@ -128,7 +138,7 @@ export function apply(ctx: Context, config: Config): void {
   // 接入后台作业服务。可选依赖：缺 jobs 时 background: true 明确报错，
   // 而不是假装成功。
   ctx.inject(['jobs'], (jobCtx) => {
-    services.jobs = jobCtx.jobs;
+    jobService = jobCtx.jobs;
   });
 
   ctx.effect(() => {
@@ -139,12 +149,10 @@ export function apply(ctx: Context, config: Config): void {
     // gate 必须来自 state：它保证「N 个 agent 各调一次」与
     // 「1 个 agent 调一次带 N 组任务」对上游的压力一致。
     //
-    // jobs 直接展开：ctx.inject 的回调在 ctx.effect 之前跑，
-    // 这里拿到的就是最终值。
     const deps: ToolDeps = {
-      ...services,
       version: VERSION,
       resolveApiKey,
+      apiKeyRef: config.apiKeyRef || 'CHATGPT2API_API_KEY',
       gate: state.gate,
       registerAbort(key, controller) {
         state.abortControllers.set(key, controller);
@@ -152,6 +160,8 @@ export function apply(ctx: Context, config: Config): void {
           state.abortControllers.delete(key);
         };
       },
+      // 调用时读：inject 回调晚于本 effect 执行。
+      getJobs: () => jobService,
       baseUrl: config.baseUrl ?? 'http://127.0.0.1:3000/v1',
       outputRoot: config.outputRoot ?? dshPath('data', 'imagegen', 'output'),
       maxConcurrency: config.maxGlobalConcurrency ?? 4,
@@ -159,6 +169,7 @@ export function apply(ctx: Context, config: Config): void {
       maxRetries: config.maxRetries ?? 2,
       retryBaseMs: config.retryBaseMs ?? 5_000,
       maxReferenceBytes: config.maxReferenceBytes ?? 30 * 1024 * 1024,
+      maxRequestBytes: config.maxRequestBytes ?? 48 * 1024 * 1024,
     };
 
     const disposers = [

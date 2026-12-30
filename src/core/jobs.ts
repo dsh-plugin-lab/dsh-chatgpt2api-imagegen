@@ -13,6 +13,9 @@ import { resolveSize, withAnimated } from './size.js';
 import { callUpstream, type CallUpstreamOptions } from './upstream.js';
 import { referenceHash, resolveOutput, saveResultItems, toImageReference } from './storage.js';
 
+const fmtBytesLimit = (bytes: number): string =>
+  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MiB` : `${bytes} B`;
+
 export interface SavedFileInfo {
   path: string;
   width?: number;
@@ -20,6 +23,7 @@ export interface SavedFileInfo {
   bytes?: number;
   animated?: boolean;
   frames?: number;
+  sourceUrl?: string;
 }
 
 export type OnImageSaved = (file: SavedFileInfo, groupIndex: number, imageIndex: number) => void;
@@ -148,24 +152,54 @@ async function runJob(job: NormalizedJob, options: RunJobsOptions): Promise<JobR
   try {
     if (options.signal?.aborted) return cancelled();
 
-    const references =
-      job.route === 'edit'
-        ? await Promise.all(
-            job.images.map((img) =>
-              toImageReference(img, { maxReferenceBytes: options.maxReferenceBytes }),
-            ),
-          )
-        : [];
-    const echoHashes = new Set(references.map(referenceHash).filter(Boolean));
-
-    const payload: Record<string, unknown> = {
+    // 不含参考图的固定 payload：先用它算出整包 body 的固定字节开销。
+    const basePayload: Record<string, unknown> = {
       model: job.model,
       prompt: job.prompt,
       n: job.n,
       response_format: 'b64_json',
-      ...(job.route === 'edit' ? { images: references } : {}),
       ...(job.size ? { size: job.size } : {}),
       ...(job.ratio ? { aspect_ratio: job.ratio } : {}),
+    };
+
+    // 参考图顺序处理并逐张扣预算：超限立即中止，不读后续文件、不先分配全部 base64。
+    const references: string[] = [];
+    if (job.route === 'edit') {
+      const limit = options.upstream.maxRequestBytes;
+      let remaining: number | undefined;
+      if (limit !== undefined) {
+        remaining =
+          limit - Buffer.byteLength(JSON.stringify({ ...basePayload, images: [], stream: true }));
+        if (remaining < 0) {
+          throw new Error(
+            `请求体固定部分已超过 maxRequestBytes 上限（${fmtBytesLimit(limit)}），请缩短提示词或调大上限`,
+          );
+        }
+      }
+      for (const [i, image] of job.images.entries()) {
+        if (options.signal?.aborted) return cancelled();
+        const reference = await toImageReference(image, {
+          maxReferenceBytes: options.maxReferenceBytes,
+          ...(remaining !== undefined ? { maxEncodedBytes: remaining } : {}),
+        });
+        if (remaining !== undefined) {
+          // 与最终 body 的字节严格一致：JSON 引号计入，第 2 张起再计 1 字节逗号。
+          const encoded = Buffer.byteLength(JSON.stringify(reference), 'utf8') + (i > 0 ? 1 : 0);
+          if (encoded > remaining) {
+            throw new Error(
+              `第 ${i + 1} 张参考图编码后超过剩余请求体预算 ${fmtBytesLimit(remaining)}（maxRequestBytes），请减少参考图数量或先压缩图片`,
+            );
+          }
+          remaining -= encoded;
+        }
+        references.push(reference);
+      }
+    }
+    const echoHashes = new Set(references.map(referenceHash).filter(Boolean));
+
+    const payload: Record<string, unknown> = {
+      ...basePayload,
+      ...(job.route === 'edit' ? { images: references } : {}),
     };
 
     // 走全局闸门，多个工具调用之间共享在途配额。
@@ -194,6 +228,7 @@ async function runJob(job: NormalizedJob, options: RunJobsOptions): Promise<JobR
             bytes: file.bytes,
             ...(file.animated !== undefined ? { animated: file.animated } : {}),
             ...(file.frames !== undefined ? { frames: file.frames } : {}),
+            ...(file.sourceUrl !== undefined ? { sourceUrl: file.sourceUrl } : {}),
           },
           job.index,
           i,
@@ -216,6 +251,7 @@ async function runJob(job: NormalizedJob, options: RunJobsOptions): Promise<JobR
         bytes: file.bytes,
         ...(file.animated !== undefined ? { animated: file.animated } : {}),
         ...(file.frames !== undefined ? { frames: file.frames } : {}),
+        ...(file.sourceUrl !== undefined ? { sourceUrl: file.sourceUrl } : {}),
         ...(items[position]?.revised_prompt
           ? { revisedPrompt: items[position].revised_prompt }
           : {}),
