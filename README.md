@@ -65,6 +65,11 @@ shape this plugin's contract:
   substitutes its configured model before validating, so `auto` adapts to whatever it runs.
 - **Five aspect ratios only**: `1:1`, `4:3`, `3:4`, `16:9`, `9:16`. Any other ratio is matched to the
   nearest one, so a request for `3:2` silently becomes something else.
+- **Pixels are decided by the server on the web route.** There, `aspect_ratio` is the only shape
+  control that reaches the upstream: `size` is converted server-side into the nearest of the five
+  ratios (not exact pixels, and non-square sizes are not stretched), and `resolution` is a legacy
+  parameter that does not change pixel dimensions. On the Codex route the upstream receives `size`
+  and ignores `ratio`.
 
 Response frames are read in the envelope shape `{"object":"image.generation.result","data":[…]}` that
 versions ≥ 2.1 emit.
@@ -78,6 +83,7 @@ versions ≥ 2.1 emit.
 | `outputRoot` | `dshPath('data', 'imagegen', 'output')` | Where images land |
 | `maxGlobalConcurrency` | `4` | In-flight upstream requests, process-wide |
 | `timeoutMs` | `600000` | Per-request budget |
+| `maxRequestBytes` | `48 MiB` | Upstream JSON request body limit (references + base64), checked before sending |
 
 The global concurrency of `4` is deliberate. Light requests tolerate far more — twelve ran clean in
 testing — but an image-edit request carrying several real reference images can reach 7 MB and already
@@ -87,7 +93,12 @@ Per-job values (`model`, `ratio`, `resolution`, `size`, `n`, `output`, `animated
 at the top level: a second set of defaults would duplicate the job schema and leave the merge rule
 unenforceable, since the DSH parameter DSL has no `dependentRequired`.
 
-`n` is capped at 4 and `images` at 2 — both are upstream limits, checked before the request is sent.
+`n` is capped at 4 (an upstream limit, checked before the request is sent). Reference images are
+capped at 16 by the plugin as a safety bound and resolved one at a time against `maxRequestBytes`
+before base64 encoding: local files are sized by `stat` first and an over-budget reference is
+rejected without reading further files. Upstream 2.2 itself has no count limit — it only omits its
+`prepare` precheck field above two attachments and still sends the full list — so more than two
+heavy references still get the soft advice to lower `concurrency`.
 
 ## Development
 

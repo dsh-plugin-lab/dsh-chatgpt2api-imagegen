@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,6 +12,7 @@ import {
   writeUnique,
   referenceHash,
   sha256Of,
+  toImageReference,
 } from '../src/core/storage.js';
 
 /** 最小合法 PNG 头（足够 extFromBuffer 与 imageSize 识别）。 */
@@ -127,6 +128,17 @@ describe('resolveOutput', () => {
     expect(() => resolveOutput({ output: '../escaped.png', outputRoot: root })).toThrow();
     expect(() => resolveOutput({ output: '../escaped', outputRoot: root })).toThrow();
   });
+
+  it('以 .. 开头的合法相对名不被误判越界', () => {
+    const result = resolveOutput({ output: '..rabbit', outputRoot: root });
+    expect(result.file).toBe('');
+    expect(result.dir).toMatch(/[\\/]\.\.rabbit$/);
+  });
+
+  it('多级相对路径真正越界仍被拒', () => {
+    expect(() => resolveOutput({ output: 'a/../../escaped.png', outputRoot: root })).toThrow();
+    expect(() => resolveOutput({ output: '..', outputRoot: root })).toThrow();
+  });
 });
 
 describe('writeUnique', () => {
@@ -152,5 +164,52 @@ describe('referenceHash', () => {
 
   it('非 data URL 返回空串', () => {
     expect(referenceHash('https://example.com/a.png')).toBe('');
+  });
+});
+
+describe('toImageReference', () => {
+  async function withPng(
+    buffer: Buffer,
+    fn: (file: string, dir: string) => Promise<void>,
+  ): Promise<void> {
+    const dir = await mkdtemp(join(tmpdir(), 'imagegen-ref-'));
+    try {
+      const file = join(dir, 'ref.png');
+      await writeFile(file, buffer);
+      await fn(file, dir);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('本地图片转 data: URL', async () => {
+    const png = pngHeader(10, 10);
+    await withPng(png, async (file) => {
+      const ref = await toImageReference(file, { maxReferenceBytes: 1024 * 1024 });
+      expect(ref).toBe(`data:image/png;base64,${png.toString('base64')}`);
+    });
+  });
+
+  it('本地文件编码后超剩余预算时在读取前拒绝', async () => {
+    await withPng(Buffer.alloc(2048), async (file) => {
+      await expect(
+        toImageReference(file, { maxReferenceBytes: 1024 * 1024, maxEncodedBytes: 1000 }),
+      ).rejects.toThrow(/maxRequestBytes/);
+    });
+  });
+
+  it('data: 引用超剩余预算时拒绝', async () => {
+    const ref = `data:image/png;base64,${'A'.repeat(500)}`;
+    await expect(
+      toImageReference(ref, { maxReferenceBytes: 1024 * 1024, maxEncodedBytes: 100 }),
+    ).rejects.toThrow(/maxRequestBytes/);
+  });
+
+  it('超过 maxReferenceBytes 的文案用 MiB', async () => {
+    await withPng(Buffer.alloc(2048), async (file) => {
+      await expect(toImageReference(file, { maxReferenceBytes: 1024 })).rejects.toThrow(
+        /MiB 超过 .* MiB 上限/,
+      );
+    });
   });
 });

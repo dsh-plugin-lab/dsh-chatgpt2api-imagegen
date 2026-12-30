@@ -1,5 +1,7 @@
-// 排版知识与渲染工具。纯函数，零运行时依赖。
+// 排版知识与渲染工具。纯函数，只依赖 core/config 的常量。
 // 被 info.ts 消费，组装 imagegen_info 的输出。
+
+import { MAX_IMAGES } from '../core/config.js';
 
 /**
  * 中文是双宽字符，按字符数补空格会把列撑歪。按显示宽度补齐。
@@ -30,14 +32,35 @@ export const PARAMS = columns([
   ['批量', 'jobs: [{prompt}, {prompt}]  一次调用跑多组，自动并发'],
   ['只有一组', 'jobs 只放一个元素即可；参数都写在 job 里，没有顶层简写'],
   ['文生图', 'job 不带 images'],
-  ['图生图', 'job 带 images，建议 ≤2 张；上游会传全部附件，但预检字段只接受 2 个 ID'],
-  ['横竖版', 'ratio: "16:9" 或 "9:16"     上游接受任意比例，会就近落到 5 档之一'],
-  ['清晰度', 'resolution: "2k"            只对方形生效'],
+  [
+    '图生图',
+    `job 带 images（最多 ${MAX_IMAGES} 张，插件安全上限），建议 ≤2 张；上游 2.2.0 传全部附件（>2 张只省略 prepare 预检字段）；编码前按 maxRequestBytes 逐张预算校验（默认 48 MiB，见 limits）`,
+  ],
+  [
+    '横竖版',
+    'ratio: "16:9" 或 "9:16"     web 通道生效，上游接受任意比例、就近落到 5 档之一；codex 通道忽略 ratio',
+  ],
+  [
+    '尺寸',
+    'size: "1024x1536"          web 通道只换算成最接近的 5 档比例，不保证精确像素、不会变形；codex 通道原样下发 size、忽略 ratio',
+  ],
+  [
+    '分辨率',
+    'resolution: "2k"           web 通道不改变实际像素（上游只按比例出图），保留为历史参数',
+  ],
   ['透明底', '用提示词说：背景完全透明、不要画背景色。没有对应参数开关'],
   ['同题多张', 'n: 1 到 4'],
   ['动画GIF', 'animated: true     帧数写进 prompt，如 "10 帧，无缝循环"；size/resolution 会被忽略'],
   ['重活降并发', '多张大参考图的图生图很重，并发降到 1 到 2 更稳'],
-  ['自动重试', '502 / 504 / 524 会退避重试；503 带 task_interrupted 是服务端超时判定，不重试'],
+  ['自动重试', '502 / 503 / 504 / 524 网关类错误会退避重试；4xx 不重试'],
+  [
+    '429 配额',
+    'HTTP 429 且命中 insufficient_quota / no available image quota：上游账号池无可用图片额度，查 chatgpt2api 账号 OAuth 刷新、剩余额度与代理出口地区',
+  ],
+  [
+    '请求体上限',
+    'maxRequestBytes 见 limits（默认 48MiB，低于上游 50MB 硬限）；参考图编码前逐张计入预算，超限立即中止、不再读后续张',
+  ],
   ['后台作业', 'background: true  任务多或耗时长时转后台，可 job_output 查进度'],
 ]);
 
@@ -62,7 +85,7 @@ export const OUTPUT = columns([
 export const EXAMPLES = columns([
   ['一张图', '{"prompt": "白底三视图，橘黄色兔子"}'],
   ['多组', '{"jobs": [{"prompt": "正面"}, {"prompt": "侧面", "ratio": "16:9"}]}'],
-  ['改图', '{"jobs": [{"prompt": "背景换成雪山日落", "images": ["/refs/a.jpg"]}]}'],
+  ['改图', '{"jobs": [{"prompt": "背景换成雪山日落", "images": ["D:/refs/a.jpg"]}]}'],
   ['指定文件', '{"jobs": [{"prompt": "...", "output": "兔子/三视图.png"}]}'],
   ['绝对路径', '{"jobs": [{"prompt": "...", "output": "D:/out/兔子.png"}]}'],
   ['分类目录', '{"prompt": "...", "output": "兔子"}'],

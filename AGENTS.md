@@ -46,10 +46,11 @@
 - **`engines.dsh` 必须带 prerelease 后缀**：prerelease 只有显式写进区间才会匹配（如 `^0.3.0` 拒绝 `0.3.0-rc.1`）；现行区间以 `package.json` 的 `engines.dsh` 为准。
 - **`ctx.jobs` 的 `JobKindMap` 用声明合并扩展**：类型从 `@deepseek-ai/dsh-jobs/view` 取，不是主入口。
 - **`cordis` 的 prerelease 要写进区间**：`^4.1.0` 不匹配 prerelease；peer 声明旧族与新族的并集，dev 钉到本仓验证的那条线。现行区间以 `package.json` 为准。
-- **参考图 ≤2 张**：上游 `prepareMaxUploadIDs = 2`，第 3 张会让 prepare 返回 422。
+- **参考图安全上限 16 张（插件自设，非上游限制）**：上游 2.2.0 对张数无硬限，`prepare` 在 upload IDs >2 时只省略 `prepare_image_upload_ids` 预检字段（`prepareMaxUploadIDs = 2`），正式消息仍带全部附件（`internal/upstream/prepare_test.go`、CHANGELOG 2.1.0）。插件在 `src/core/config.ts` 的 `MAX_IMAGES` 与 execute 同步校验（DSH schema DSL 无 `maxItems`）；参考图逐张顺序处理，编码前按 `maxRequestBytes` 预算校验：本地文件先 `stat` 估算、data:/http 按长度计，超限立即中止、不再读后续文件。>2 张大图仍建议降并发。
 - **`n` 上限 4**：上游 Go 代码字面量（三处硬限），不在配置文件，无法动态获取。
 - **比例只有 5 档**：1:1 / 4:3 / 3:4 / 16:9 / 9:16；`3:2` / `2:3` 会被就近匹配成别的比例。
-- **请求体 ≤50MB**：上游 `max_upload_mb: 50`，base64 会膨胀约 1.33 倍。
+- **像素不由插件控制（web 通道）**：上游 2.2.0 的 web 路径只认 `aspect_ratio`（`internal/service/ai.go:549-557`）；`size` 只被换算成最近 5 档比例，不保证精确像素、也不会变形；`resolution` 对 web 路径零影响。codex 路径相反：把 `size` 原样传给上游、忽略 `ratio`（`internal/service/ai.go:282-288`、`internal/upstream/codex_api.go:63-64`）。本机账号池全是 web。描述/文档不得再写「精确像素」「非方形会变形」。
+- **请求体 ≤50MB**：上游 `max_upload_mb: 50`，base64 会膨胀约 1.33 倍。插件发上游前按实际 JSON body 字节校验 `maxRequestBytes`（默认 48 MiB），改它别超过上游 50MB。
 - **`.ps1` 必须是 UTF-8 with BOM**：PowerShell 5.1 按 GBK 解码会语法错。
 - **文本文件统一 UTF-8 无 BOM、LF**。
 

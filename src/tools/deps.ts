@@ -22,6 +22,9 @@ export interface ToolDeps {
    */
   resolveApiKey(): Promise<string>;
 
+  /** 凭据引用名（凭据库里的名字，也是环境变量回落名）；用于缺 Key 时的提示文案。 */
+  apiKeyRef: string;
+
   baseUrl: string;
   outputRoot: string;
   maxConcurrency: number;
@@ -29,6 +32,8 @@ export interface ToolDeps {
   maxRetries: number;
   retryBaseMs: number;
   maxReferenceBytes: number;
+  /** 发往上游的 JSON body 字节上限（含参考图 base64 后的膨胀）。 */
+  maxRequestBytes: number;
 
   /**
    * 进程级并发闸门，由 index.ts 从 state.gate 注入。
@@ -47,8 +52,11 @@ export interface ToolDeps {
   registerAbort?: (key: string, controller: AbortController) => () => void;
 
   /**
-   * 后台作业服务，由 index.ts 从 ctx.jobs 注入。
-   * 缺失时 background: true 退化为同步执行。
+   * 取宿主后台作业服务。index.ts 注入成 `() => jobService`，每次调用时读。
+   *
+   * 必须是函数而不是值：ctx.inject 的回调要等一个微任务才跑，而 deps 在
+   * ctx.effect 里同步构造——构造时展开的快照永远是 undefined。
+   * 缺失时 background: true 明确报错。
    */
-  jobs?: JobRegistry;
+  getJobs?: () => JobRegistry | undefined;
 }

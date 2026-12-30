@@ -59,23 +59,29 @@ index.ts ──→ state.ts
 | `concurrency` | integer | 1–6，默认 3 | 并发路数 |
 | `background` | boolean | — | 任务多或耗时长时置 true，转后台作业；返回 jobId |
 | `jobs[].prompt` | string | 必填，非空 | 画什么。写主体、风格、构图、光线 |
-| `jobs[].images` | string[] | **≤2 张**（上游 prepare 上限） | 给了走图生图，不给走文生图。多图时第一张是被改的主体 |
+| `jobs[].images` | string[] | 最多 16 张（插件安全上限 `MAX_IMAGES`）；编码前按 `maxRequestBytes` 逐张预算校验 | 给了走图生图，不给走文生图。多图时第一张是被改的主体；上游 2.2.0 无张数硬限（>2 张只在 prepare 省略预检字段，附件仍全部发送）；重活建议 ≤2 张并降并发 |
 | `jobs[].output` | string | 相对路径不许爬出根 | 带图片扩展名=文件，不带=文件夹 |
 | `jobs[].n` | integer | **1–4**（上游硬限） | 这一组出几张 |
 | `jobs[].animated` | boolean | — | 动画 GIF。帧数写进 prompt。尺寸由上游定 |
 | `jobs[].ratio` | enum | **5 档**：1:1 / 4:3 / 3:4 / 16:9 / 9:16 | 横竖版用它，不要用 size |
-| `jobs[].resolution` | enum | 1k / 2k / 4k | 只对方形生效 |
-| `jobs[].size` | enum | 精确像素 | 只有用户点名像素时用 |
+| `jobs[].resolution` | enum | 1k / 2k / 4k | 历史参数：web 通道不改变像素（上游只按比例出图）；方形时保持 1:1；codex 通道下发对应 size |
+| `jobs[].size` | enum | 只换算比例 | web 通道只按它就近落到 5 档比例，不保证精确像素、不会变形；codex 通道原样下发 size、忽略 ratio；选比例优先用 ratio |
 | `jobs[].model` | string | `auto` + 上游配置模型 | 默认 `auto`，服务端自行决定 |
 
 ### 2.3 四处「值与上游绑定」必须标注
 
 | 参数 | 上游事实 | 上游变了要改哪 |
 |---|---|---|
-| `ratio` | 上游只有 5 档（`handler/ai.go:488-497`） | `config.ts` 的 `RATIOS` |
+| `ratio` | 上游只有 5 档（`service/ai.go:488-497`） | `config.ts` 的 `RATIOS` |
 | `model` | 上游只有一个可配置名（`IMAGE_MODELS = ['auto']`），不存在需要探测的模型列表 | `config.ts` 的 `IMAGE_MODELS` |
 | `n` | 上限 4（三处硬限） | 参数描述 + execute 校验 |
-| `images` | prepare 上限 2 个 upload id | 参数描述 |
+| `images` | 上游 2.2.0 无张数硬限（`prepare` 仅在 upload IDs >2 时省略预检字段，附件仍全部发送，`internal/upstream/prepare_test.go`）；插件自设安全上限 `MAX_IMAGES = 16`，并逐张按 `maxRequestBytes` 预算做编码前保护 | `config.ts` 的 `MAX_IMAGES` + 参数描述 + `maxRequestBytes` |
+
+**上游 2.2.0 的像素不可控（web 通道）**：下发给上游的 `image_generation_settings` 只有
+`aspect_ratio`（`internal/service/ai.go:549-557`）。`size` 只被换算成最近比例，
+`resolution` 映射出的 size 在 web 路径被忽略。codex 路径相反：`size` 原样传给上游、忽略
+`ratio`（`internal/service/ai.go:282-288`、`internal/upstream/codex_api.go:63-64`）。
+本机账号池全是 web。描述与文档不得再写「精确像素」「非方形会变形」。
 
 ### 2.4 删除项
 
@@ -93,8 +99,10 @@ index.ts ──→ state.ts
 | **execute** | 数字范围（`n`、`concurrency`、`jobs` 组数）、路径安全、跨字段耦合、凭据就绪 |
 
 上下限常量只有一处出处：[`src/core/config.ts`](../src/core/config.ts) 的
-`MAX_JOBS` / `MAX_CONCURRENCY` / `DEFAULT_CONCURRENCY`。`n` 的 1–4 与 `images` 的 2 张
-是上游事实，写在 `create-images.ts` 的 execute 里并加注释说明来源。
+`MAX_JOBS` / `MAX_IMAGES` / `MAX_CONCURRENCY` / `DEFAULT_CONCURRENCY`。`n` 的 1–4 是上游事实、
+参考图 16 张是插件安全上限，写在 `create-images.ts` 的 execute 里（DSH schema DSL 无
+`maximum` / `maxItems`）。参考图在编码前逐张按 `maxRequestBytes` 预算校验：本地文件先 `stat`
+估算、data:/http 按长度计，超限立即中止、不读后续文件；`callUpstream` 的整包 body 检查作兜底。
 
 **必须有参数白名单**：DSH 的 schema 是开放的，未知键被静默丢弃（`dsh-zhihu-search` 踩过）。
 `jobs[]` 的 `additionalProperties: false` 就是这个白名单。
@@ -113,6 +121,7 @@ index.ts ──→ state.ts
 | `maxRetries` | `2` | 最大重试次数 |
 | `retryBaseMs` | `5000` | 重试退避基础间隔 |
 | `maxReferenceBytes` | 30 MiB | 参考图字节上限 |
+| `maxRequestBytes` | 48 MiB | 发往上游的 JSON body 字节上限（含参考图 base64，留余量给上游 50MB 硬限） |
 
 默认值的唯一出处是 [`src/index.ts`](../src/index.ts) 的 `Config` schema。本表只说明字段职责，数值以源码为准。
 
@@ -186,7 +195,7 @@ interface CreateImagesOutput {
 
 | 路径 | 内容 | 状态 |
 |---|---|---|
-| **A 工具定义** | 2 个 description + 11 个参数描述 | ✅ 已实施 |
+| **A 工具定义** | 2 个 description + 12 个参数描述 | ✅ 已实施 |
 | **B 工具返回** | 结构化 output → `render` 出文本 | ✅ 已实施 |
 | **C 后台作业** | `ctx.jobs` + `job.append()` 增量输出 | ✅ 已实施 |
 | **D 插件元数据** | `locale/{en,zh}.json` | ✅ 已实施 |
@@ -205,10 +214,10 @@ interface CreateImagesOutput {
 | 状态 | 住哪 | 为什么 |
 |---|---|---|
 | 并发闸门（`inFlight` + 等待队列） | `state.ts`，以 `{acquire, release}` 接口注入 `core/jobs.ts` | 模块级状态在 HMR 后新旧两代共用会**静默**降低吞吐 |
-| AbortController 表 | `state.ts` | 同步调用与后台作业共享同一张表，HMR 时 disposer 统一 abort |
+| AbortController 表 | `state.ts` | 只登记同步调用的在途请求（`execute` 里 `registerAbort`），HMR 时 disposer 统一 abort。后台作业用自己的私有 controller（`job-definition.ts`），不在表内，靠 `job_kill` 或 jobs 服务销毁取消 |
 | 单次调用的 AbortController | `execute` 函数内 | 生命周期 = 一次调用 |
 
-**HMR 重载时**：disposer → `state.dispose()` → 先 `abort()` 全部在途 controller，再 `resolve()` 全部等待者（顺序反了会让等待者被唤醒后去抢一个已作废的名额），闸门归零；新 `apply()` 建全新闸门。已落盘文件保留。
+**HMR 重载时**：disposer → `state.dispose()` → 先作废闸门并 `abort()` 全部已登记的在途 controller（同步调用），再 `reject()` 全部等待者（之后 `acquire()` 直接失败、`release()` 不再改动计数），闸门归零；新 `apply()` 建全新闸门。排队中的后台任务会以 `state disposed` 失败（同步调用因 controller 被 abort 收敛为 cancelled）；已在途的后台作业请求不随 HMR 中止，仍由 `job_kill` / `ctx.jobs` 销毁控制。已落盘文件保留。
 
 **`core/jobs.ts` 不持有闸门**，接受 `gate` 参数。测试时喂假闸门，HMR 时闸门随 state 销毁重建，core 层无感知。
 
@@ -219,8 +228,9 @@ interface CreateImagesOutput {
 | 风险 | 影响 | 缓解 |
 |---|---|---|
 | 插件加载失败导致生图工具消失 | 全部不可用 | 迁移期与 MCP 并存验证后才停托管块；已完成的动作，复发时回退到 MCP |
-| 热重载时作业跑一半 | 报告丢失，文件保留 | `ctx.effect` 清理 abort 在途；`ctx.jobs` 的 `disposeAll` 处理记录 |
+| 热重载时作业跑一半 | 报告丢失，文件保留 | `ctx.effect` 清理 abort 在途（仅同步调用）；后台作业的私有 controller 不随 HMR abort，靠 `job_kill` / `ctx.jobs` 的 `disposeAll` 处理记录 |
 | 闸门泄漏 | 吞吐静默下降，**不报错** | `callUpstreamLimited` 的 `finally` 保证 `release()`；`state.dispose()` 兜底 |
+| 请求体超上游 50MB 硬限 | 上游 400 拒收，原因不可读 | 参考图编码前逐张按 `maxRequestBytes` 预算校验（本地文件先 `stat`，超限不读后续文件）；`callUpstream` 按实际 JSON body 字节兜底校验（默认 48 MiB），本地提前报明确错误 |
 | 闸门饥饿 | 其他 agent 等闸门 | 预期行为；可观测（`job_list`），不引入第二层配额 |
 | `engines.dsh` 不匹配 | 装不上 | 必须带 prerelease 后缀，与运行版本对齐；`^0.2.3` 会拒绝 prerelease；现行区间见 `package.json` 的 `engines.dsh` |
 | `n > 4` 到 execute 才报 | 模型多一次往返 | 描述写明范围；execute 拦在上游调用之前，不触上游 |

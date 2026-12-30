@@ -1,19 +1,24 @@
-// chatgpt2api 客户端：固定走 SSE 解析图片帧。
+// chatgpt2api 客户端：固定以 stream:true 调用、按 SSE 帧解析图片结果。
 //
-// 必须流式：上游先发 heartbeat 注释帧保活再出图。经 Cloudflare 免费版那种
-// 源站 100 秒超时的反向代理时，非流式要等整张图生成完才回响应头，一超 100 秒必被掐成 524。
+// 上游 2.2.0 是先等全部图片生成完再 startSSE，一次性写 `image.generation.result`
+// 信封帧与 [DONE]（生成期间没有心跳帧；见上游 internal/handler/ai.go:485-508、744-751）。
+// 这里保留 stream:true 以拿信封帧；非 SSE 的 200 JSON 响应由 callOnce 兜底解析。
 
 export interface CallUpstreamOptions {
   apiKey: string;
+  /** 凭据引用名，仅用于缺 Key 时的提示文案。 */
+  apiKeyRef?: string;
   baseUrl: string;
   timeoutMs: number;
   maxRetries: number;
   retryBaseMs: number;
+  /** 发往上游的 JSON body 字节上限；未设置时不检查。 */
+  maxRequestBytes?: number;
 }
 
 /**
  * 把一帧 SSE 解析成对象。
- * 帧格式：event: <type>\ndata: {...}\n\n，冒号开头的注释帧（: heartbeat）直接忽略。
+ * 帧格式：event: <type>\ndata: {...}\n\n，冒号开头的注释帧（如 `: stream-open`）直接忽略。
  */
 function parseFrame(frame: string): { event: string; value: unknown } | null {
   let event = 'message';
@@ -40,11 +45,19 @@ function parseFrame(frame: string): { event: string; value: unknown } | null {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** 从已收窄的对象里提取 b64_json / url 字符串字段，兼容 exactOptionalPropertyTypes。 */
-const pickImage = (obj: Record<string, unknown>): { b64_json?: string; url?: string } => {
-  const result: { b64_json?: string; url?: string } = {};
+/** 上游 data[] 里插件关心的字段。 */
+interface ImageItem {
+  b64_json?: string;
+  url?: string;
+  revised_prompt?: string;
+}
+
+/** 从已收窄的对象里提取 b64_json / url / revised_prompt 字符串字段，兼容 exactOptionalPropertyTypes。 */
+const pickImage = (obj: Record<string, unknown>): ImageItem => {
+  const result: ImageItem = {};
   if (typeof obj.b64_json === 'string') result.b64_json = obj.b64_json;
   if (typeof obj.url === 'string') result.url = obj.url;
+  if (typeof obj.revised_prompt === 'string') result.revised_prompt = obj.revised_prompt;
   return result;
 };
 
@@ -52,10 +65,10 @@ const pickImage = (obj: Record<string, unknown>): { b64_json?: string; url?: str
 async function readImageSse(response: Response): Promise<{
   object: string;
   created?: number;
-  data: Array<{ b64_json?: string; url?: string }>;
+  data: ImageItem[];
   usage?: unknown;
 }> {
-  const items: Array<{ b64_json?: string; url?: string }> = [];
+  const items: ImageItem[] = [];
   let usage: unknown = null;
   let created: number | null = null;
   let failure = '';
@@ -141,18 +154,21 @@ async function readImageSse(response: Response): Promise<{
   };
 }
 
-/** 网关类错误码，属瞬时过载，可重试。 */
+/** 网关类错误码，属瞬时过载，可重试（429 配额耗尽不在此列）。 */
 const RETRYABLE = new Set([502, 503, 504, 524]);
 
-/**
- * 服务端 deadline 判定。
- *
- * 503 有两种来源：网关瞬时过载，和服务端判定「这次生成超过截止线」。
- * 后者带 task_interrupted，同一份请求再发一次只会再撞同一条线：
- * 图生图单张 2 到 6 分钟，重试两次能把一次调用拖到 30 分钟以上，
- * 而 MCP 客户端通常 10 分钟就先超时了。这种 503 必须直接失败。
- */
-const DEADLINE_MARK = /task_interrupted/i;
+/** 上游 429 的额度耗尽标记（service/ai.go:415-416 的 insufficient_quota / no available image quota）。 */
+const QUOTA_MARK = /insufficient_quota|no available image quota/i;
+
+/** HTTP 429 且文本命中配额标记时的可行动提示；其它状态/文本返回 null，走通用 describeHttpError。 */
+function describeQuotaError(status: number, body: string): string | null {
+  if (status !== 429 || !QUOTA_MARK.test(body)) return null;
+  return (
+    '上游 HTTP 429：chatgpt2api 账号池当前没有可用图片额度（insufficient_quota）。' +
+    '请检查上游账号：OAuth / Token 是否需要刷新、剩余图片额度是否耗尽，以及代理出口地区是否可用；' +
+    '修复前重试无效。'
+  );
+}
 
 /**
  * 把上游错误响应压成一行可读原因。
@@ -182,7 +198,23 @@ export function describeHttpError(status: number, body: string): string {
   return plain ? `HTTP ${status}：${plain.slice(0, 160)}` : `HTTP ${status}`;
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** 可被外部 signal 打断的退避等待；取消时立刻以 cancelled 结束，不等退避跑完。 */
+const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('cancelled'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('cancelled'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 
 /** 带上游 HTTP 状态码与重试标记的错误。 */
 interface UpstreamHttpError extends Error {
@@ -197,6 +229,9 @@ const makeUpstreamError = (
   retryable: boolean,
 ): UpstreamHttpError => Object.assign(new Error(message), { status, retryable });
 
+const fmtRequestBytes = (bytes: number): string =>
+  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MiB` : `${bytes} B`;
+
 /**
  * 调一次 chatgpt2api，网关类错误自动重试。
  * 支持外部 AbortSignal，用 AbortSignal.any 合并内部超时。
@@ -208,16 +243,25 @@ export async function callUpstream(
   externalSignal?: AbortSignal,
 ): Promise<unknown> {
   if (!options.apiKey) {
+    const reference = options.apiKeyRef || 'CHATGPT2API_API_KEY';
+    throw new Error(`缺少 API Key。请在凭据库里配置 ${reference}，或设置同名环境变量。`);
+  }
+
+  // body 只序列化一次：大小校验看到的就是真正发出去的字节。
+  const body = JSON.stringify({ ...payload, stream: true });
+  const bodyBytes = Buffer.byteLength(body, 'utf8');
+  if (options.maxRequestBytes !== undefined && bodyBytes > options.maxRequestBytes) {
     throw new Error(
-      '缺少 API Key。请在插件配置里设置 apiKeyRef，或设置环境变量 CHATGPT2API_API_KEY。',
+      `请求体 ${fmtRequestBytes(bodyBytes)} 超过上限 ${fmtRequestBytes(options.maxRequestBytes)}` +
+        '（maxRequestBytes）。参考图经 base64 后约膨胀 1.33 倍，请减少参考图数量或先压缩图片。',
     );
   }
 
   let lastError: Error | undefined;
   for (let attempt = 0; attempt <= options.maxRetries; attempt += 1) {
-    if (attempt > 0) await sleep(options.retryBaseMs * attempt);
+    if (attempt > 0) await sleep(options.retryBaseMs * attempt, externalSignal);
     try {
-      return await callOnce(payload, path, options, externalSignal);
+      return await callOnce(body, path, options, externalSignal);
     } catch (error) {
       lastError = error as Error;
       if (!isRecord(error) || error.retryable !== true) throw error;
@@ -233,7 +277,7 @@ export async function callUpstream(
 }
 
 async function callOnce(
-  payload: Record<string, unknown>,
+  body: string,
   path: string,
   options: CallUpstreamOptions,
   externalSignal?: AbortSignal,
@@ -244,23 +288,25 @@ async function callOnce(
   const combinedSignal = AbortSignal.any(signals);
 
   try {
-    const response = await fetch(`${options.baseUrl}${path}`, {
+    // 尾斜杠会拼出 `//images/...`，Gin 的 POST 不会重定向，直接 404。
+    const baseUrl = options.baseUrl.replace(/\/+$/, '');
+    const response = await fetch(`${baseUrl}${path}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${options.apiKey}`,
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
       },
-      body: JSON.stringify({ ...payload, stream: true }),
+      body,
       signal: combinedSignal,
     });
 
     if (!response.ok) {
-      const body = await response.text().catch(() => '');
+      const text = await response.text().catch(() => '');
       const error = makeUpstreamError(
-        describeHttpError(response.status, body),
+        describeQuotaError(response.status, text) ?? describeHttpError(response.status, text),
         response.status,
-        RETRYABLE.has(response.status) && !DEADLINE_MARK.test(body),
+        RETRYABLE.has(response.status),
       );
       throw error;
     }
@@ -268,20 +314,22 @@ async function callOnce(
     // 前置代理把响应体缓冲成 JSON 时的兜底。
     const contentType = response.headers.get('content-type') ?? '';
     if (!contentType.includes('event-stream')) {
-      const body = await response.text();
+      const text = await response.text();
       try {
-        return JSON.parse(body);
+        return JSON.parse(text);
       } catch {
-        throw new Error(`上游返回非 JSON：${body.slice(0, 300)}`);
+        throw new Error(`上游返回非 JSON：${text.slice(0, 300)}`);
       }
     }
 
     return await readImageSse(response);
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      if (externalSignal?.aborted) {
-        throw new Error('cancelled', { cause: error });
-      }
+    // 外部取消优先：不论 fetch 抛的是 AbortError、TimeoutError 还是 signal.reason 原值。
+    if (externalSignal?.aborted) {
+      throw new Error('cancelled', { cause: error });
+    }
+    const name = error instanceof Error ? error.name : '';
+    if (name === 'TimeoutError' || name === 'AbortError') {
       throw new Error(
         `上游超时（${Math.round(options.timeoutMs / 1000)}s）。图生图单张 2 到 6 分钟属正常，慢不等于卡死。`,
         { cause: error },

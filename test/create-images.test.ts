@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { createImagesTool, type CreateImagesOutput } from '../src/tools/create-images.js';
+import { MAX_IMAGES } from '../src/core/config.js';
 
 const deps = {
   version: '0.1.0',
   resolveApiKey: async () => 'test-key',
+  apiKeyRef: 'CHATGPT2API_API_KEY',
   baseUrl: 'http://127.0.0.1:3999/v1',
   outputRoot: '/tmp/imagegen-test',
   maxConcurrency: 4,
@@ -11,6 +13,7 @@ const deps = {
   maxRetries: 0,
   retryBaseMs: 100,
   maxReferenceBytes: 30 * 1024 * 1024,
+  maxRequestBytes: 48 * 1024 * 1024,
   gate: {
     acquire: async () => {},
     release: () => {},
@@ -59,12 +62,26 @@ describe('create_images execute 参数校验', () => {
     expect(out.verdict).toContain('n 必须在 1-4 之间');
   });
 
-  it('images 超过 2 张被拒', async () => {
+  it('images 超过 2 张不再被硬拒，进入图生图任务', async () => {
     const out = (await tool.execute(
-      { jobs: [{ prompt: 'x', images: ['a', 'b', 'c'] }] },
+      { jobs: [{ prompt: 'x', images: ['a.png', 'b.png', 'c.png'] }] },
       {} as never,
     )) as CreateImagesOutput;
-    expect(out.verdict).toContain('images 最多 2 张');
+    expect(out.results).toHaveLength(1);
+    expect(out.results[0]!.route).toBe('edit');
+    expect(out.results[0]!.ok).toBe(false);
+    expect(out.results[0]!.error).toContain('读不到参考图');
+    expect(out.verdict).not.toContain('最多 2 张');
+  });
+
+  it(`images 超过 ${MAX_IMAGES} 张安全上限被拒`, async () => {
+    const images = Array.from({ length: MAX_IMAGES + 1 }, (_, i) => `img-${i}.png`);
+    const out = (await tool.execute(
+      { jobs: [{ prompt: 'x', images }] },
+      {} as never,
+    )) as CreateImagesOutput;
+    expect(out.verdict).toContain(`最多 ${MAX_IMAGES} 张`);
+    expect(out.results).toEqual([]);
   });
 
   it('concurrency 超出 1-6 被拒', async () => {
@@ -79,6 +96,20 @@ describe('create_images execute 参数校验', () => {
     const jobs = Array.from({ length: 9 }, () => ({ prompt: 'x' }));
     const out = (await tool.execute({ jobs }, {} as never)) as CreateImagesOutput;
     expect(out.verdict).toContain('最多 8 组');
+  });
+
+  it('缺 Key 文案使用配置的 apiKeyRef 名', async () => {
+    const custom = createImagesTool({
+      ...deps,
+      apiKeyRef: 'MY_IMAGE_KEY',
+      resolveApiKey: async () => '',
+    });
+    const out = (await custom.execute(
+      { jobs: [{ prompt: 'x' }] },
+      {} as never,
+    )) as CreateImagesOutput;
+    expect(out.verdict).toContain('MY_IMAGE_KEY');
+    expect(out.verdict).not.toContain('CHATGPT2API_API_KEY');
   });
 });
 
